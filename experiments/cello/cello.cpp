@@ -1,5 +1,6 @@
-#include "model.hpp"
+#include "player.hpp"
 #include <iostream>
+#include <string_view>
 
 namespace {
 using namespace cello;
@@ -10,7 +11,7 @@ struct Event {
     int join;
 };
 
-void render(const std::vector<Event> &events) {
+void render(const std::vector<Event> &events, bool feedback) {
     String string;
     Body body;
     int sign = 1;
@@ -23,6 +24,9 @@ void render(const std::vector<Event> &events) {
         int first = -1, breaks = 0, slips = 0, held = 0;
         double phrase = std::sin(2.1 * idx);
         double duration = e.count * 4 * dt;
+        Player player;
+        bool active = feedback && e.level && duration > .300;
+        double minimum = 0, maximum = 0, squared = 0, peakChange = 0;
         double accel = (.014 + .002 * phrase) * 170 / e.hz;
         if (!joined && e.level)
             string.z = e.hz < 140 ? .74 : .55;
@@ -62,9 +66,20 @@ void render(const std::vector<Event> &events) {
             if (!e.level)
                 damp = .80;
             int was = string.rosin.slipping;
-            double y = string.step(body, period, beta, speed, load, damp);
+            double adjusted = load;
+            if (active) {
+                double change = player.correction(left);
+                adjusted *= 1 + change;
+                minimum = std::min(minimum, change);
+                maximum = std::max(maximum, change);
+                squared += change * change;
+                peakChange = std::max(peakChange, std::abs(adjusted - load));
+            }
+            double y = string.step(body, period, beta, speed, adjusted, damp);
+            if (active)
+                player.observe(i, beta, string.rosin.slipping);
             travel += std::abs(speed) * dt;
-            if (string.rosin.slipping && first < 0 && load > .1)
+            if (string.rosin.slipping && first < 0 && adjusted > .1)
                 first = i;
             if (time > .06 && left > .05) {
                 ++held;
@@ -75,9 +90,14 @@ void render(const std::vector<Event> &events) {
                 throw std::runtime_error("runaway");
             audio.push_back(y);
         }
-        if (e.level)
+        if (e.level) {
             std::cerr << idx << " " << first / 192. << " " << double(slips) / held << " "
-                      << double(breaks) * rate / (e.hz * held) << " " << travel << "\n";
+                      << double(breaks) * rate / (e.hz * held) << " " << travel;
+            if (feedback)
+                std::cerr << " " << minimum << " " << maximum << " "
+                          << std::sqrt(squared / (4 * e.count)) << " " << peakChange;
+            std::cerr << "\n";
+        }
         sign = -sign;
         joined = e.join;
         ++idx;
@@ -87,7 +107,11 @@ void render(const std::vector<Event> &events) {
 }
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc > 2 || (argc == 2 && std::string_view(argv[1]) != "--feedback")) {
+        std::cerr << "usage: cello [--feedback] < score > audio.f32\n";
+        return 2;
+    }
     std::vector<Event> events;
     Event e;
     while (std::cin >> e.count) {
@@ -101,5 +125,5 @@ int main() {
     }
     if (events.empty() || !std::cin.eof() || events.back().join)
         throw std::runtime_error("incomplete score");
-    render(events);
+    render(events, argc == 2);
 }

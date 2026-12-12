@@ -48,30 +48,37 @@ def scores():
     return {NEW: melody, LONG: tones, REV: turns}
 
 
-def render(name, events, trials):
+def render_once(name, events, feedback=False):
     score = ''.join(' '.join(map(str, e))+'\n' for e in events).encode()
     i = np.arange(-128, 129)
     kernel = np.sinc(i*2*20000/(4*RATE))*np.kaiser(len(i), 10)
     kernel /= kernel.sum()
+    command = ['.build/cello'] + (['--feedback'] if feedback else [])
+    start = perf_counter()
+    result = subprocess.run(command, input=score, capture_output=True)
+    require(result.returncode == 0, result.stderr.decode())
+    raw = np.frombuffer(result.stdout, 'f')
+    audio = np.convolve(raw, kernel, 'same')[::4].copy()
+    elapsed = perf_counter()-start
+    require(len(raw) == 4*sum(e[0] for e in events) and np.isfinite(raw).all(), name)
+    data = np.array([list(map(float, row.split())) for row in result.stderr.splitlines()])
+    require(len(data) == sum(e[2] > 0 for e in events), 'missing contact data')
+    require((data[:, 1] >= 0).all() and (data[:, 2] > .03).all()
+            and (data[:, 2] < .4).all() and data[:, 4].max() < .68, 'contact or travel')
+    return audio, data, elapsed
+
+
+def render(name, events, trials):
     times = []
     for trial in range(trials):
-        start = perf_counter()
-        result = subprocess.run(['.build/cello'], input=score, capture_output=True)
-        require(result.returncode == 0, result.stderr.decode())
-        raw = np.frombuffer(result.stdout, 'f')
-        audio = np.convolve(raw, kernel, 'same')[::4].copy()
-        times.append(perf_counter()-start)
-        require(len(raw) == 4*sum(e[0] for e in events) and np.isfinite(raw).all(), name)
+        audio, data, elapsed = render_once(name, events)
+        times.append(elapsed)
         if trial:
             require(np.array_equal(first, audio), 'render changed')
         else:
             first = audio
     median = np.median(times)
     print(f'{name} {median:.3f} s ({min(times):.3f}–{max(times):.3f}), RTF {median*RATE/len(audio):.4f}')
-    data = np.array([list(map(float, row.split())) for row in result.stderr.splitlines()])
-    require(len(data) == sum(e[2] > 0 for e in events), 'missing contact data')
-    require((data[:, 1] >= 0).all() and (data[:, 2] > .03).all()
-            and (data[:, 2] < .4).all() and data[:, 4].max() < .68, 'contact or travel')
     print(f'  first loaded slip {data[0,1]:.1f} ms, max stroke {data[:,4].max():.3f} m, '
           f'median slip {100*np.median(data[:,2]):.1f}%, '
           f'median releases/cycle {np.median(data[:,3]):.2f}')

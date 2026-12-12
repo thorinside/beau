@@ -1,10 +1,31 @@
-#include "model.hpp"
+#include "player.hpp"
 #include <cassert>
 #include <iostream>
 
 using namespace cello;
 
+// The same schedule with too little or too much slip must drive opposite trims.
+void checkPlayer(bool slipping) {
+    Player player;
+    double previous = 0;
+    for (int i = 0; i < rate; ++i) {
+        double change = player.correction((rate - i) * dt);
+        assert(std::abs(change) <= Player::limit);
+        assert(std::abs(change - previous) < 1.0 * dt);
+        if (i < 3 * Player::block || i >= rate - Player::block)
+            assert(change == 0);
+        else
+            assert(slipping ? change < 0 : change > 0);
+        if (i == 16 * Player::block)
+            assert(std::abs(change) > .029);
+        previous = change;
+        player.observe(i, .11, slipping);
+    }
+}
+
 int main() {
+    checkPlayer(true);
+    checkPlayer(false);
     int checks = 0;
     for (double z : {.55, .74}) {
         double m = .5 / z + .5 / (1.8 * z / .55);
