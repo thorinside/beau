@@ -23,6 +23,14 @@ leaves the heat, wave traffic, hand and body intact. Even a perfect
 zero-cost patch has a speedup ceiling of 1/(1−p) with measured ribbon
 fraction p. Time the entire update before choosing a learning target.
 
+The [measured split](V4.md#timing-protocol) puts 27.425 of 59.428
+simulation seconds in the ribbon and 30.897 s in the coupled body.
+Even deleting the entire patch could only give about 1.86× simulation
+speed. Halving patch cost saves about 13.7 s against the 60.0 s offline
+render. That leaves little margin at 47 s audio duration. Profile the
+root separately and pursue a faster exact body in parallel with the
+ALN comparison. There is no measured ALN speedup for this teacher yet.
+
 ## First experiment if approved
 
 1. Instrument counters separately for sticking, slipping, fold returns,

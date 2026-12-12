@@ -1,0 +1,31 @@
+03-long-tones
+Player 1, 20s, launch through transfer 24.1167, FIR 0.2193, PCM+write 0.0045, full 24.3405, wall/audio 1.2170
+04-bow-reversals
+Player 1, 7s, launch through transfer 8.8399, FIR 0.0769, PCM+write 0.0020, full 8.9188, wall/audio 1.2741
+02-new-cello
+Player 1, 20s, launch through transfer 26.5251, FIR 0.2241, PCM+write 0.0049, full 26.7541, wall/audio 1.3377
+02-new-cello
+Player 1, 20s, launch through transfer 26.4172, FIR 0.2193, PCM+write 0.0045, full 26.6410, wall/audio 1.3321
+03-long-tones
+Player 1, 20s, launch through transfer 23.9677, FIR 0.2219, PCM+write 0.0049, full 24.1944, wall/audio 1.2097
+04-bow-reversals
+Player 1, 7s, launch through transfer 8.9025, FIR 0.0775, PCM+write 0.0021, full 8.9821, wall/audio 1.2832
+04-bow-reversals
+Player 1, 7s, launch through transfer 8.8940, FIR 0.0773, PCM+write 0.0023, full 8.9736, wall/audio 1.2819
+02-new-cello
+Player 1, 20s, launch through transfer 26.6247, FIR 0.2222, PCM+write 0.0045, full 26.8514, wall/audio 1.3426
+03-long-tones
+Player 1, 20s, launch through transfer 23.9983, FIR 0.2207, PCM+write 0.0046, full 24.2236, wall/audio 1.2112
+trial seconds [[24.34049367  8.91879067 26.7540565 ]
+ [24.194432    8.98210271 26.64102608]
+ [24.22364288  8.97357967 26.85144475]] totals [60.01334083 59.81756079 60.04866729]
+medians [24.22364288  8.97357967 26.7540565 ] total median 60.0133408321999 wall/audio 1.276879592174466
+03-long-tones
+profile simulation 24.1014 body 13.1928 ribbon 10.4357
+Player 1, 20s, launch through transfer 24.4577, FIR 0.2192, PCM+write 0.0037, full 24.6806, wall/audio 1.2340
+04-bow-reversals
+profile simulation 8.85342 body 4.59741 ribbon 4.09006
+Player 1, 7s, launch through transfer 8.8654, FIR 0.0760, PCM+write 0.0021, full 8.9435, wall/audio 1.2776
+02-new-cello
+profile simulation 26.4736 body 13.1068 ribbon 12.899
+Player 1, 20s, launch through transfer 26.4955, FIR 0.2217, PCM+write 0.0038, full 26.7210, wall/audio 1.3361

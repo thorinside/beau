@@ -87,3 +87,7 @@ V4 gave −1.65, −1.87, −1.70, −2.04 and −2.39 dB. V3 gave −1.39,
 
 [Model, sources, corrections and commands](../../experiments/cello/V4.md) ·
 [ALN plan after audition](../../experiments/cello/V4-ALN.md)
+
+The optimized M1 Max renderer took a median **60.013 s for 47 s** of
+audio across three rounds. [Timing and profile](../../experiments/cello/V4.md#timing-protocol)
+include the file-write cost and separate the body and ribbon.
