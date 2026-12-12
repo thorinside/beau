@@ -114,13 +114,7 @@ struct Keys {
     }
 };
 
-// Keep fractional semitones for CV while folding octaves as for MIDI.
 float noteHz(float note) {
-    const int key = int(note + .5f);
-    if (key < 43)
-        note += 12 * ((54 - key) / 12);
-    if (key > 60)
-        note -= 12 * ((key - 49) / 12);
     return 440 * std::exp(((note - 69) / 12.f) * 0.6931471805599453f);
 }
 
@@ -195,7 +189,8 @@ struct Performance {
         c.seconds = duration ? duration / fs : heldEnvelope;
         c.join = true;
     }
-    float tick(int ms, float cv, float level, bool trackPitch, float volts, float vibratoDepth) {
+    float tick(int ms, float cv, float level, bool trackPitch, float volts, float vibratoDepth,
+               Voice::Delay &delay) {
         bool fading = keys.wanted < 0 || keys.change;
         if (current >= 0 && fading) {
             gain = bound(gain - (keys.wanted < 0 ? 1.f / 1920 : 1.f / 288), 0, 1);
@@ -231,7 +226,7 @@ struct Performance {
         smoothedLevel += (level * expression - smoothedLevel) * .004f;
         smoothedBend += (bend - smoothedBend) * .006f;
         if (!(voice.frame & 15)) {
-            const float note = trackPitch ? 48 + 12 * bound(volts, -4, 6) : current;
+            const float note = trackPitch ? bound(48 + 12 * volts, 0, 127) : current;
             if (keys.wanted >= 0 && !keys.change && note != lastNote) {
                 lastNote = note;
                 base = noteHz(note);
@@ -252,7 +247,7 @@ struct Performance {
             if (vibratoFrame < 4 * fs)
                 vibratoFrame += 16;
         }
-        float string = voice.sample(model, c);
+        float string = voice.sample(model, c, delay);
         // Contact noise fades independently of the pressure ramp. Keep it
         // outside the feedback loop and use the low-passed phase flutter.
         constexpr int brushFrames = int(.120f * fs);
@@ -266,6 +261,7 @@ struct Performance {
 };
 struct Instrument : _NT_algorithm {
     Performance p;
+    Voice::Delay *delay;
     int gateBus = -1;
 };
 bool validBus(int bus) { return bus > 0 && bus <= kNT_lastBus; }
@@ -371,7 +367,8 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         p.clock += ratio;
         for (int j = 0; j < 2 && p.clock >= 1; j++) {
             p.old = p.next;
-            p.next = p.bodyColor.step(p.tick(ms, amount, level, pitch != nullptr, volts, vibrato), bodyMix, body);
+            const float dry = p.tick(ms, amount, level, pitch != nullptr, volts, vibrato, *instrument.delay);
+            p.next = p.bodyColor.step(dry, bodyMix, body);
             p.clock -= 1;
         }
         if (!pair) {
@@ -427,11 +424,12 @@ constexpr _NT_factory makeFactory() {
     f.description = "Monophonic bowed cello";
     f.tags = kNT_tagInstrument;
     f.calculateRequirements = [](_NT_algorithmRequirements &req, const int32_t *) {
-        req = {Count, sizeof(Instrument), 0, 0, 0};
+        req = {Count, sizeof(Instrument), sizeof(Voice::Delay), 0, 0};
     };
     f.construct = [](const _NT_algorithmMemoryPtrs &mem, const _NT_algorithmRequirements &,
                      const int32_t *) -> _NT_algorithm * {
         auto *a = new (mem.sram) Instrument{};
+        a->delay = new (mem.dram) Voice::Delay;
         a->parameters = parameters;
         a->parameterPages = &menu;
         return a;

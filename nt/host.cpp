@@ -29,6 +29,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
+    alignas(16) uint8_t dram[32768];
     int16_t v[27]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
@@ -39,8 +40,10 @@ struct Host {
         _NT_algorithmRequirements req{};
         f->calculateRequirements(req, nullptr);
         assert(req.sram <= sizeof(memory) && req.numParameters == std::size(v));
+        assert(req.dram == sizeof(dram));
         std::fill_n(memory, sizeof memory, 0x5a);
-        a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
+        std::fill_n(dram, sizeof dram, 0xff);
+        a = f->construct({memory, dram, nullptr, nullptr}, req, nullptr);
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
@@ -270,6 +273,65 @@ Audio bowCV(Host &h, int frames, float volts, float gate, int block = 64, int de
         }
     }
     return out;
+}
+
+// Measure one spectral line in the settled half of a note. Low notes can
+// have a much stronger harmonic than fundamental in the cello response.
+double linePower(const Audio &x, double hz) {
+    const size_t n = x.size() / 2;
+    double re = 0, im = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const double angle = 6.283185307179586 * i;
+        const double sample = x[n + i] * (1 - std::cos(angle / n));
+        re += sample * std::cos(angle * hz / RATE);
+        im += sample * std::sin(angle * hz / RATE);
+    }
+    return (re * re + im * im) / (n * n);
+}
+
+void checkRegister() {
+    auto checkNote = [](const Audio &x, double note) {
+        const double hz = 440 * std::exp2((note - 69) / 12.);
+        const double power = linePower(x, hz);
+        assert(power > 1.e-8);
+        // Reject the former octave crossings and chromatic rounding.
+        const double offset = std::max(1., hz * .01);
+        assert(power > linePower(x, hz - offset) && power > linePower(x, hz + offset));
+    };
+    for (int note : {0, 12, 24, 36, 42, 43, 60, 61, 69, 72, 96, 120, 127}) {
+        Host midi, cv;
+        midi.set(23, 0);
+        cv.set(23, 0);
+        midi.on(note, 100);
+        cv.set(18, 1);
+        cv.set(19, 64);
+        const auto x = midi.render(RATE);
+        assert(x == bowCV(cv, RATE, (note - 48) / 12.f, 5));
+        checkNote(x, note);
+        if (note == 127)
+            assert(linePower(x, 12543.85) > linePower(x, 2175.42));
+    }
+    Host held;
+    held.set(18, 1);
+    held.set(19, 64);
+    held.set(20, 1);
+    held.set(23, 0);
+    for (float note : {42.25f, 42.75f, 60.25f, 60.75f, 81.5f})
+        checkNote(bowCV(held, RATE, (note - 48) / 12.f, 5), note);
+    held.event(0xe0, 0, 0);
+    checkNote(bowCV(held, RATE, -10, 5), -2);
+    held.event(0xe0, 127, 127);
+    checkNote(bowCV(held, RATE, 10, 5), 127 + 8191. / 4096);
+
+    // A panic must invalidate every old delay tap, even after wrapping.
+    Host used, fresh;
+    used.on(72);
+    used.render(20000);
+    used.cc(120, 0);
+    used.on(0);
+    fresh.on(0);
+    assert(used.render(RATE) == fresh.render(RATE));
+    puts("Full MIDI and fractional CV register, pitch bend extremes and delay reset passed");
 }
 
 void checkBowCV() {
@@ -834,6 +896,7 @@ void demo() {
 int main() {
     check();
     checkBowCV();
+    checkRegister();
     checkVibrato();
     checkAttack();
     checkBodyOutput();

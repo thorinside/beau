@@ -35,6 +35,17 @@ string, hand and vibrato continue. Gate release uses the voice fade.
 Tests cover both extreme Stroke times during a six-second hold, timed
 reversals, pitch tracking, hysteresis, bus changes and panic while high.
 
+Pitch uses the fractional MIDI note directly across 0–127. The gain
+table still uses its endpoint values outside MIDI 43–60. The 8,192-sample
+delay covers MIDI 0 at full downward bend (about 6,600 samples at 48 kHz).
+The voice counts valid taps so note changes and panic discard history
+without clearing the entire delay during playback.
+
+From ten to seven samples per cycle (4.8 to 6.86 kHz), the bridge wave
+crossfades to its fundamental to reduce aliasing. The 0.28576 amplitude
+is the first sine coefficient of the selected model, measured by sampling
+the bridge wave at 65,536 equally spaced phases over one period.
+
 Playback mode and Separation use plug-in indices 16 and 17. Output A
 and B retain the original Output and Body Output indices 5 and 14, with
 their modes at 6 and 15. The default Separate mode preserves existing
@@ -70,18 +81,21 @@ checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
 samples each in dry, 50%, automated 50%, body-only, automated stereo
-and gate-duration CV setups. The ARM instance requests 5,632 bytes of SRAM.
+and gate-duration CV setups. The ARM instance requests 1,544 bytes of
+SRAM and 32,768 bytes of DRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
 The vibrato replay exercises a zero delay, 90 ms fade, CC16 and depth
 CV at maximum Cello Body. The attack replay uses a 500 ms pressure ramp.
+The range replay drives Pitch from −4 V to +2 V and then beyond the
+upper limit to +7 V.
 The ARM and desktop sine functions round differently on these phrases.
 Each requires a bit-exact second pass with the desktop `sinf`.
 With the original libraries, peak
 and relative errors were 0.146 mV and −89.34 dB for timed CV, and
 0.104 mV and −92.57 dB for vibrato. Attack measured 0.043 mV and
-−90.27 dB. All require peak error below 0.2 mV and relative error below
-−85 dB.
+−90.27 dB. The range replay measured 0.045 mV and −89.74 dB. All require
+peak error below 0.2 mV and relative error below −85 dB.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

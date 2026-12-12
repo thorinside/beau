@@ -62,7 +62,7 @@ def run(blocks,profile,count=False,match_sine=False):
 
 
 previous=[]
-for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed', 'gate', 'vibrato', 'attack']):
+for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed', 'gate', 'vibrato', 'attack', 'range']):
     actual=run(620,profile)
     args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))
@@ -70,7 +70,7 @@ for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed',
     start = {'sweep': 8, 'timed': 5, 'gate': 5}.get(name, 1)
     print(name,'M7 instructions/frame (automated or steady callback)',
           (run(start+1,profile,True)-run(start,profile,True))/64)
-    if name in ('timed', 'vibrato', 'attack'):
+    if name in ('timed', 'vibrato', 'attack', 'range'):
         # Bound both individual peaks and total error relative to the reference.
         error = [a - b for a, b in zip(actual, expected)]
         residual = sum(e * e for e in error) / sum(b * b for b in expected)

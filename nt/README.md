@@ -6,8 +6,8 @@ by default. Hold for at least five seconds to hear the bow turn.
 
 The newest held note wins. Releasing it returns to the last held note.
 Repeating a note retriggers it and one note-off releases it. Sustain
-holds the last sound after all keys lift. Notes outside 43–60 (98–262 Hz)
-move by octaves into that range. The pitch wheel bends up to two semitones.
+holds the last sound after all keys lift. MIDI notes 0–127 play in their
+requested octaves. The pitch wheel bends up to two semitones.
 New pitches fade the old voice for 6 ms before starting. Normal key release
 takes 40 ms. CC120, CC123, Stop, System Reset and a MIDI channel change
 clear notes, pedals and expression immediately.
@@ -65,11 +65,17 @@ half second while the gate is high. Choose **Gate** for one continuous
 bow, even beyond five seconds. Both modes release on gate low and
 retain the Stroke setting. These modes also apply to held MIDI notes.
 
-Pitch tracks continuously, including fractional semitones. Try 0 V for
-MIDI 48, +1 V for MIDI 60 (261.63 Hz), or −5/12 V for MIDI 43 (98 Hz).
-Pitches fold by octaves into the cello register. With Pitch alone, MIDI
-triggers the bow and CV supplies pitch. With Gate alone, the note is
-MIDI 48. CV gates use velocity 100.
+Pitch tracks continuously at 1 V/oct, including fractional semitones.
+Try −1 V for MIDI 36 (65.41 Hz), 0 V for MIDI 48 (130.81 Hz), or +2 V
+for MIDI 72 (523.25 Hz). The input stops at MIDI 0 (−4 V) and MIDI 127
+(about +6.583 V) before pitch bend. With Pitch alone, MIDI triggers the
+bow and CV supplies pitch. With Gate alone, the note is MIDI 48. CV
+gates use velocity 100.
+
+Earlier builds shifted notes into MIDI 43–60 by octaves. Sequences
+outside that range now play in their original registers. Low notes
+can emphasize overtones. Very high notes become quieter and more
+sine-like as the upper harmonics roll off.
 
 Gate opens at 1 V and closes at 0.5 V. A patched Gate takes over from
 MIDI notes and sustain. MIDI expression, pitch bend and panic still work.

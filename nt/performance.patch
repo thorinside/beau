@@ -1,28 +1,78 @@
 --- voice.hpp
 +++ nt_voice.hpp
-@@ -94,5 +94,5 @@
+@@ -94,10 +94,13 @@
      float hz,level,beta,speed,weight,seconds,player;
      bool join;
 -    float vibrato=1;
 +    float vibrato=1, vibratoOnset=1, contact=1;
  };
  struct Voice {
-@@ -123,5 +123,5 @@
+     Body body;
+     Hand hand;
+-    float delay[1024]{};
++    // MIDI 0 bent down two semitones needs about 6600 samples at 48 kHz.
++    static constexpr int delaySize=8192;
++    struct Delay {float samples[delaySize];};
++    int history=0;
+     int index=0,frame=0,event=0,dir=-1,reg=2;
+     float phase=0,vib=0,period=320,amp=0,rough=0,dc=0,noise=0;
+@@ -123,5 +126,5 @@
          float press=(connected?.52f+.48f*smooth(t/.023f):smooth(t/.006f))*
                      (c.join?1-.48f*smooth(1-left/.028f):smooth(left/.023f));
 -        float vibrato=smooth((t-.105f)/.23f)*smooth(left/.08f);
 +        float vibrato=c.vibratoOnset*smooth(left/.08f);
          vib+=(5.05f+.37f*std::sin(3*t+event-1))/3000;
          if(vib>=1) vib-=1;
-@@ -131,4 +131,5 @@
+@@ -131,4 +134,5 @@
          float speed=c.level*c.speed*bow*(.83f+.17f*swell+.035f*std::sin(2*pi*x+event-1));
          float load=c.level*c.weight*press*(1+.14f*std::exp(-t/.043f)-.13f*x);
 +        load*=c.contact;
          float beta=c.beta*(1-.055f*swell+.022f*dir*(x-.5f));
          if(c.seconds>2) {
-@@ -156,4 +157,5 @@
+@@ -156,4 +160,5 @@
          float catchGain=mix(env[0],env[1],smooth((t-.03f)/.13f));
          float a=dir*scale*speed/beta*mix(catchGain,1,smooth((t-.15f)/.18f));
 +        a*=c.contact;
          float scratch=(1-smooth(t/.08f))+(1-smooth(left/.04f));
          float r=load*(.32f+.92f*scratch);
+@@ -164,5 +169,5 @@
+         db=(bias-dc)/16;
+     }
+-    float sample(const Model& net,const Controls& c) {
++    float sample(const Model& net,const Controls& c,Delay& delay) {
+         if(!(frame&15)) update(net,c);
+         frame++;
+@@ -178,5 +183,8 @@
+         noise+=.5f*(smoothNoise-noise);
+         int n=int(period);
+-        float back=mix(delay[(index-n)&1023],delay[(index-n-1)&1023],period-n);
++        // A new voice starts with no valid history. Never clear DRAM in the audio callback.
++        float first=history>=n?delay.samples[(index-n)&(delaySize-1)]:0;
++        float second=history>n?delay.samples[(index-n-1)&(delaySize-1)]:0;
++        float back=mix(first,second,period-n);
+         // Small phase disturbance and a sharper corner as the bow nears the bridge.
+         flutter+=.08f*(noise-flutter);
+@@ -184,5 +192,12 @@
+         if(ph>=1) ph-=1;
+         if(ph<0) ph+=1;
+-        float wave=net.wave(ph);
++        // With fewer than ten samples per cycle, fade out upper partials
++        // before their aliases dominate the string's radiation response.
++        float wave=period>7.f?net.wave(ph):0.f;
++        if(period<10.f) {
++            // Sine coefficient of the selected bridge waveform's fundamental.
++            float fundamental=.28576f*std::sin(2*pi*ph);
++            wave=mix(wave,fundamental,smooth((10.f-period)/3.f));
++        }
+         float drive=amp*(wave+bound(1.3f-6*lastBeta,.25f,.9f)*(wave-lastWave))
+                    +dc+rough*(smoothNoise-noise+.24f*white);
+@@ -190,6 +205,7 @@
+         float in=.66f*drive+.34f*back;
+         float y=body.step(in,reg);
+-        delay[index]=bound(in-body.velocity,-2,2);
+-        index=(index+1)&1023;
++        delay.samples[index]=bound(in-body.velocity,-2,2);
++        index=(index+1)&(delaySize-1);
++        if(history<delaySize) ++history;
+         return y*.63095734f;
+     }
