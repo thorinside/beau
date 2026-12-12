@@ -7,6 +7,11 @@ lookup beat the ALN on both time and error. Both uncorrected compact models
 missed the feedback target even though every trajectory stayed bounded.
 The larger lookup is worth testing if avoiding exponentials matters.
 
+The [decision-tree conversion](CONVERSION.md) reproduced the full ALN
+bit for bit on all probes and renders. Its 978-byte payload and slower
+render rule it out here. The original audio exporter accepts a single input.
+The experiment extends its balanced interval traversal to two inputs.
+
 ## Reproduce
 
 From the repo root, with a C++17 compiler and Make, no downloads or devices:
@@ -16,13 +21,18 @@ cd experiments/compression
 make clean test
 make sanitize
 ./experiment --bench
+# Optional Apple Clang control
+make experiment-scalar
+./experiment-scalar --bench
 make clean
 ```
 
 [Raw output](results.txt) includes the trained coefficients, errors by gesture,
 checksums and every trial. Each branch row lists the common excess slope and
 three pressure slope/intercept pairs in evaluation order. The executable trains
-from scratch on each run. The regression suite is in [experiment.cpp](experiment.cpp).
+from scratch on each run. The regression suite spans
+[experiment.cpp](experiment.cpp) and [checks.inc](checks.inc).
+In the logs `tree` is the original full ALN and `dt` is its conversion.
 The release rerun and AddressSanitizer plus UndefinedBehaviorSanitizer run
 matched the saved non-timing output byte for byte on this host. Timings vary
 and math library differences can change feedback trajectories.
@@ -63,8 +73,8 @@ The tables interpolate bilinearly in pressure and `4d/(3(1+d))`, concentrating
 samples near stick. Small is 7 by 5 and dense is 33 by 17. Both use direct
 teacher samples. The +1 rows use one float Newton step from the corresponding
 compact prediction and therefore pay for one exponential on slip. Sizes
-count numeric payload only, excluding instructions, constants, references,
-buffers and offline training storage.
+count model data including tree nodes and child references. They exclude
+instructions, fixed code constants, buffers and offline training storage.
 
 ## Accuracy and stability
 
@@ -77,6 +87,7 @@ a separate 509 by 251 speed and pressure midpoint sweep.
 |---|---:|---:|---:|---:|---:|---:|
 | Solve | 0 | 2.1e-8 | 2.3e-8 | 1.32e-6 | 2.1e-8 | 7.09e-7 |
 | ALN | 140 | 0.005129 | 0.006318 | 0.183141 | 0.005806 | 0.146653 |
+| Decision tree | 978 | 0.005129 | 0.006318 | 0.183141 | 0.005806 | 0.146653 |
 | Small lookup | 140 | 0.001506 | 0.002604 | 0.087192 | 0.001492 | 0.109057 |
 | Dense lookup | 2244 | 0.000073 | 0.000135 | 0.033745 | 0.000084 | 0.017393 |
 | ALN +1 | 140 | 0.000041 | 0.000089 | 0.003578 | 0.000060 | 0.001110 |
@@ -112,32 +123,37 @@ with no perceptual threshold implied.
 ## Desktop timing
 
 Apple M1 Max, arm64 Darwin 25.6.0, Apple Clang 21.0.0, C++17
-`-O3 -ffp-contract=off`. One thread, warm data, load average 3.14 on 10
-logical CPUs near the run. Median [min, max] nanoseconds per sample.
+`-O3 -ffp-contract=off`. One thread, warm data. Median [min, max]
+nanoseconds per active inference in the first two columns and per sample
+in the last two. The scalar control adds `-fno-vectorize -fno-slp-vectorize`.
+The other three columns use the same optimized executable.
 
-| Method | Direct | With feedback |
-|---|---:|---:|
-| Solve | 11.300 [11.256, 12.039] | 10.502 [10.445, 12.510] |
-| ALN | 5.430 [5.371, 5.677] | 5.189 [5.106, 6.294] |
-| Small lookup | 2.259 [2.223, 2.482] | 2.602 [2.549, 3.258] |
-| Dense lookup | 2.275 [2.239, 2.307] | 2.626 [2.586, 3.026] |
-| ALN +1 | 7.594 [7.531, 8.225] | 7.173 [7.117, 7.356] |
-| Small lookup +1 | 4.875 [4.809, 5.347] | 5.038 [4.950, 5.506] |
+| Method | Scalar slip | Batch slip | Direct render | Feedback render |
+|---|---:|---:|---:|---:|
+| Solve | 16.787 [16.633, 16.869] | 15.664 [15.392, 16.897] | 11.328 [11.306, 12.242] | 10.476 [10.415, 10.855] |
+| ALN | 6.261 [6.208, 6.410] | 1.491 [1.474, 1.506] | 5.319 [5.286, 5.433] | 5.071 [5.019, 5.129] |
+| Decision tree | 13.430 [13.344, 13.745] | 13.663 [13.531, 13.995] | 8.636 [8.536, 10.731] | 8.540 [8.442, 8.737] |
+| Small lookup | 1.972 [1.959, 2.170] | 1.885 [1.848, 1.960] | 2.262 [2.226, 2.320] | 2.646 [2.619, 2.779] |
+| Dense lookup | 1.977 [1.949, 2.053] | 1.875 [1.853, 2.000] | 2.272 [2.244, 2.713] | 2.622 [2.593, 2.696] |
+| ALN +1 | 10.958 [10.799, 11.133] | 10.980 [10.843, 11.178] | 7.647 [7.578, 9.218] | 7.267 [7.183, 7.504] |
+| Small lookup +1 | 5.730 [5.693, 5.885] | 5.837 [5.772, 6.074] | 4.851 [4.820, 5.060] | 5.048 [4.981, 5.380] |
 
-One warmup round and 12 rotated rounds, four passes of 192,000 samples per
-method per round. Each method processes 9,216,000 timed samples per mode.
-The clock surrounds rendering including buffer reads and output writes.
-Generation, training, validation and full output energy checks are outside.
-All checksums were finite, positive and repeatable. Direct passes have
-108,747 nonzero slip calls. Stick and release bypass inference. Feedback
-changes the slip workload, so subtracting columns cannot isolate loop cost.
+The [scalar control](results-scalar.txt) repeats all three modes with
+vectorization disabled. Clang reported width-four vectorization in the
+optimized isolated loop. Its batch throughput should not be used as a
+scalar latency estimate. The decision tree lost even in the scalar control.
 
-A separate macOS sample profile at 1 ms showed 128 top-of-stack samples in
-expf and 81 in the tree contact function. The solver has four dependent
-exponentials per slip and the tree evaluates every branch. The tables read
-four neighbors. Both tables fit comfortably in desktop cache and their
-timing ranges overlap. At 48 kHz the ALN feedback median amounts to about
-0.249 ms of desktop rendering per second of samples for this loop alone.
+One warmup round and 14 rotated rounds, four passes per method per round.
+The isolated modes replay 108,747 precomputed positive-pressure slip
+pairs in original order, calling the raw predictor without the common
+wrapper. The two matched renders process all 192,000 inputs, including
+stick and release bypasses. Each feedback pass resets its own delay.
+The clock includes buffer reads and writes. Generation, conversion,
+instrumentation, validation and output energy checks are outside.
+All checksums were finite, positive and repeatable. Full ALN and decision
+tree checksums matched in each mode. Different predictors can change
+the slip workload in feedback, so subtracting columns cannot isolate
+loop cost. These are desktop measurements.
 
 ## Limits and next steps
 

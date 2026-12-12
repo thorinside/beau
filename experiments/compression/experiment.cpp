@@ -1,4 +1,6 @@
 #include "train.hpp"
+#include "decision.hpp"
+#include <cstring>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -169,8 +171,18 @@ void unseen(const Model& m, const char* name, const Inputs& in,
     require(direct.rms()<0.02,"unseen direct force error");
 }
 
+#include "checks.inc"
+
+enum class Mode { raw, direct, feedback };
+template<class Model>
+[[gnu::noinline]] void infer(const Model& m, const Inputs& slips, Samples& out) {
+    // Prepared pairs store excess in the first field. No contact wrapper.
+    for (size_t i=0; i<slips.size(); ++i)
+        out[i] = m(slips[i].bow,slips[i].p);
+}
+
 using Clock = std::chrono::steady_clock;
-constexpr int methods = 6;
+constexpr int methods = 7;
 constexpr int trials = 2*methods;
 constexpr int passes = 4;
 struct Times {
@@ -186,12 +198,13 @@ struct Times {
     }
 };
 
-template<bool feedback, class Model>
+template<Mode mode, class Model>
 void measure(const Model& m, const Inputs& in, Samples& out, Times& times, int trial) {
     double ns = 0;
     for (int pass=0; pass<passes; ++pass) {
         const auto start = Clock::now();
-        render<feedback>(m,in,out);
+        if constexpr (mode==Mode::raw) infer(m,in,out);
+        else render<mode==Mode::feedback>(m,in,out);
         const auto end = Clock::now();
         ns += std::chrono::duration<double,std::nano>(end-start).count();
         double check = 0;
@@ -199,28 +212,32 @@ void measure(const Model& m, const Inputs& in, Samples& out, Times& times, int t
         if (trial<0 && pass==0) times.checksum = check;
         require(check>0 && std::isfinite(check) && check==times.checksum,"repeat checksum");
     }
-    if (trial>=0) times.ns[trial] = ns/(passes*count);
+    if (trial>=0) times.ns[trial] = ns/(passes*in.size());
 }
 
-template<bool feedback>
-void bench(const Inputs& in, const Tree& tree, const Small& small, const Dense& dense) {
+template<Mode mode>
+void bench(const Inputs& in, const Tree& tree, const Small& small, const Dense& dense,
+           const Decision& dt) {
     std::array<Times,methods> t;
-    Samples out(count);
+    Samples out(in.size());
     for (int trial=-1; trial<trials; ++trial)
         for (int k=0; k<methods; ++k) {
             int id = (k+trial+methods)%methods;
             switch (id) {
-                case 0: measure<feedback>(Solve{},in,out,t[0],trial); break;
-                case 1: measure<feedback>(tree,in,out,t[1],trial); break;
-                case 2: measure<feedback>(small,in,out,t[2],trial); break;
-                case 3: measure<feedback>(dense,in,out,t[3],trial); break;
-                case 4: measure<feedback>(Corrected<Tree>{tree},in,out,t[4],trial); break;
-                case 5: measure<feedback>(Corrected<Small>{small},in,out,t[5],trial); break;
+                case 0: measure<mode>(Solve{},in,out,t[0],trial); break;
+                case 1: measure<mode>(tree,in,out,t[1],trial); break;
+                case 2: measure<mode>(small,in,out,t[2],trial); break;
+                case 3: measure<mode>(dense,in,out,t[3],trial); break;
+                case 4: measure<mode>(Corrected<Tree>{tree},in,out,t[4],trial); break;
+                case 5: measure<mode>(Corrected<Small>{small},in,out,t[5],trial); break;
+                case 6: measure<mode>(dt,in,out,t[6],trial); break;
             }
         }
-    std::printf("%s ns/sample, median [min, max]\n",feedback?"feedback":"direct");
+    std::printf("%s ns/sample, median [min, max]\n",mode==Mode::raw?"raw slip":
+                mode==Mode::feedback?"feedback":"direct");
     t[0].print("solve"); t[1].print("tree"); t[2].print("small");
-    t[3].print("dense"); t[4].print("tree+1"); t[5].print("lut+1");
+    t[3].print("dense"); t[4].print("tree+1"); t[5].print("lut+1"); t[6].print("dt");
+    require(t[1].checksum==t[6].checksum,"ALN and decision benchmark checksums");
 }
 } // namespace
 
@@ -237,9 +254,13 @@ int main(int argc, char** argv) {
         for (auto& line : b.lines) std::printf(" %.9g %.9g",line.slope,line.bias);
         std::puts("");
     }
+    const auto dt = convert::compile(tree);
+    describe(dt);
+    boundaries(tree,dt);
     std::puts("method case        samples  RMSE        bias         peak_error");
     verify(Solve{},"solve",1e-6,3e-6);
     verify(tree,"tree",0.006,0.05);
+    verify(dt,"dt",0.006,0.05);
     verify(small,"small",0.002,0.02);
     verify(dense,"dense",0.0001,0.002);
     verify(Corrected<Tree>{tree},"tree+1",0.00006,0.002);
@@ -250,6 +271,7 @@ int main(int argc, char** argv) {
     render<true>(Oracle{},in,loop);
     score(Solve{},"solve",in,forces,loop,1e-6,0.001);
     score(tree,"tree",in,forces,loop,0.007,0.25);
+    score(dt,"dt",in,forces,loop,0.007,0.25);
     score(small,"small",in,forces,loop,0.003,0.15);
     score(dense,"dense",in,forces,loop,0.0002,0.05);
     score(Corrected<Tree>{tree},"tree+1",in,forces,loop,0.00012,0.01);
@@ -260,18 +282,25 @@ int main(int argc, char** argv) {
     render<true>(Oracle{},extra,response);
     unseen(Solve{},"solve",extra,target,response);
     unseen(tree,"tree",extra,target,response);
+    unseen(dt,"dt",extra,target,response);
     unseen(small,"small",extra,target,response);
     unseen(dense,"dense",extra,target,response);
     unseen(Corrected<Tree>{tree},"tree+1",extra,target,response);
     unseen(Corrected<Small>{small},"lut+1",extra,target,response);
-    const auto active = std::count_if(in.begin(),in.end(),[](Input x) {
-        return x.p>0 && std::abs(x.bow)>x.p;
-    });
-    std::printf("direct nonzero slip %ld/%d, timed passes per trial %d, trials %d\n",
-                long(active),count,passes,trials);
+    comparePaths<false>(tree,dt,in,"direct");
+    comparePaths<true>(tree,dt,in,"feedback");
+    comparePaths<false>(tree,dt,extra,"chirp");
+    comparePaths<true>(tree,dt,extra,"chirp-loop");
+    Inputs slips;
+    for (auto x : in)
+        if (x.p>0 && std::abs(x.bow)>x.p) slips.push_back({std::abs(x.bow)-x.p,x.p});
+    require(slips.size()==108747,"isolated workload");
+    std::printf("direct nonzero slip %zu/%d, timed passes per trial %d, trials %d\n",
+                slips.size(),count,passes,trials);
     std::puts("PASS regression and stability checks (feedback goals reported separately)");
     if (argc==2) {
-        bench<false>(in,tree,small,dense);
-        bench<true>(in,tree,small,dense);
+        bench<Mode::raw>(slips,tree,small,dense,dt);
+        bench<Mode::direct>(in,tree,small,dense,dt);
+        bench<Mode::feedback>(in,tree,small,dense,dt);
     }
 }
