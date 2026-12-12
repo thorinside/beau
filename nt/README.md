@@ -37,16 +37,20 @@ It can ring briefly after release; MIDI Stop clears the tail immediately.
 
 | Control | Range | Default | What it does |
 | --- | --- | --- | --- |
-| Cello Body | 0–100% | 0% | Adds the resonator to the dry voice. Try 25–50% to start; 0% bypasses it. |
+| Cello Body | 0–400% | 0% | Adds the resonator to the dry voice. 0% bypasses it. 100% is the original maximum and 400% adds four times that contribution. |
 | Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
-| Body Q | 50–150% | 100% | Lower for broader, shorter ringing; raise for narrower, longer ringing. |
+| Body Q | 50–150% | 50% | Lower for broader, shorter ringing. Raise for narrower, longer ringing. Saved Q values still apply. |
 | 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
 
-A full Cello Body ramp takes about 5.3 ms. Mode levels ramp over at most
+To hear the low mode, hold G2 (MIDI 43) with Body Tuning at 100% and
+Body Q at 50%. Sweep Cello Body from 0% to 400%. Above 100%, BEAU
+softens loud peaks as they approach ±5 V. At 400% this starts at ±4 V.
+
+Cello Body ramps by 100 percentage points in about 5.3 ms (21.3 ms for
+the full range). Mode levels ramp over at most
 32 ms, and tuning and Q crossfade over about 43 ms. Rapid tuning and Q
-edits use the latest setting on the next fade. Cello Body moved from Bow
-to Resonator without changing its parameter index. Existing mix settings
-sound the same with the new controls at 100%. The archived demo below
+edits use the latest setting on the next fade. For the original voicing,
+set Body Tuning, Body Q and each mode to 100%. The archived demo below
 uses the original dry sound.
 
 [Hear the MIDI take](../listening/cello-aln/midi.wav) ·
@@ -56,4 +60,4 @@ uses the original dry sound.
 This is an API 13 development build. The voice runs at 48 kHz internally.
 The live controller uses the selected stroke duration while the key is
 down. The matched offline scores know the release time in advance, so
-their phrasing will differ. Hardware loading and headroom remain unverified.
+their phrasing will differ. Hardware CPU headroom remains unverified.

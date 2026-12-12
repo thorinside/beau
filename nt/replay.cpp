@@ -22,7 +22,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
         v[i] = a->parameters[i].def;
     v[1] = 350;
     v[4] = v[6] = 1;
-    v[7] = profile ? 100 : 0;
+    v[7] = profile ? 400 : 0;
     f->midiMessage(a, 0x90, 50, 105);
     for (unsigned b = 0; b < blocks; b++) {
         if (profile == 2 && b % 31 == 8) {

@@ -15,10 +15,10 @@ The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-The BEAU GUID and indices 0–7 are unchanged. Cello Body (index 7) moves
-to the Resonator page. Body Tuning, Body Q and the four mode levels occupy
-indices 8–13. At defaults the four extra bandpasses use the prototype's
-original coefficients verbatim. The resonator operates before host-rate
+Cello Body (index 7) now extends to 400%. Body Q (index 9) defaults to
+50% for a broader response. All 14 parameter indices and the BEAU GUID
+are preserved. At 100% tuning and Q the four bandpasses use the
+prototype's original coefficients verbatim. The resonator operates before host-rate
 interpolation and does not alter the locked 89-pole radiation or bridge
 feedback. Tuning and Q edits crossfade two fixed-coefficient banks instead
 of moving the poles of a ringing filter.
@@ -26,9 +26,17 @@ of moving the poles of a ringing filter.
 Host checks at 44.1/48/96 kHz cover the page layout, per-control response,
 block-size independence, fast automation, 40 seconds at tuning/Q corners,
 malformed values, decay and panic. They check the rounded coefficients for
-stability at all 5,151 tuning/Q combinations. ASan/UBSan passed. Cortex-M7
-replay matched the desktop bit for bit for 39,680 samples each in dry,
-enabled/default and automated setups.
+stability at all 5,151 tuning/Q combinations. They also verify the 4×
+contribution at moderate levels and drive a resonant sine into the soft
+knee. ASan/UBSan passed. Cortex-M7 replay matched the desktop bit for bit
+for 39,680 samples each in dry, 400% and automated 400% setups.
+
+Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
+per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity
+100 crossed mixes 0/25/50/99/100% with Q 50/100/144%. Player was 100%,
+Stroke 396 ms, Level 61%, tuning 100%, 99 Hz mode 140% and other modes 100%.
+
+### Earlier Resonator comparison (3464204)
 
 To compare against `0b7bbb9`, build `make .build/native` from `nt/` in both
 checkouts and run `.build/native wet > .build/wet.f32` from each `nt/`.

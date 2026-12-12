@@ -52,9 +52,9 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
                                             NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output", 1, 13)
-                                        {"Cello Body", 0, 100, 0, kNT_unitPercent, 0, nullptr},
+                                        {"Cello Body", 0, 400, 0, kNT_unitPercent, 0, nullptr},
                                         {"Body Tuning", 75, 125, 100, kNT_unitPercent, 0, nullptr},
-                                        {"Body Q", 50, 150, 100, kNT_unitPercent, 0, nullptr},
+                                        {"Body Q", 50, 150, 50, kNT_unitPercent, 0, nullptr},
                                         {"99 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"157 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"181 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
@@ -237,12 +237,12 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
     const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
     float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
     float level = bound(a->v[Level] * .01f, 0, 1);
-    float bodyMix = bound(a->v[BodyMix] * .01f, 0, 1);
     auto read = [a](Param i) {
         const auto &p = parameters[i];
         int v = a->v[i];
         return v < p.min ? int(p.min) : v > p.max ? int(p.max) : v;
     };
+    const float bodyMix = read(BodyMix) * .01f;
     const CelloBody::Settings body = {read(BodyTune), read(BodyQ),
                                      {read(Body99), read(Body157), read(Body181), read(Body211)}};
     int ms = int(bound(a->v[Stroke], 350, 5000));

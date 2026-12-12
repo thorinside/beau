@@ -34,8 +34,9 @@ struct Host {
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
-        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 100, 100, 100, 100, 100};
+        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
+        assert(a->parameters[7].max == 400);
         assert(a->parameterPages->numPages == 3);
         const auto &page = a->parameterPages->pages[2];
         constexpr uint8_t indices[] = {7, 8, 9, 10, 11, 12, 13};
@@ -204,6 +205,31 @@ void check() {
 }
 
 void checkBody() {
+    // At moderate levels only the resonator contribution scales with the mix.
+    auto g2 = [](int mix) {
+        Host host;
+        host.set(2, 30);
+        host.set(7, mix);
+        host.on(43);
+        host.render(4096);
+        return host.render(8192);
+    };
+    const auto bypass = g2(0), normal = g2(100), boosted = g2(400);
+    assert(peak(boosted) > peak(normal));
+    for (size_t i = 0; i < bypass.size(); ++i)
+        assert(std::abs(boosted[i] - bypass[i] - 4 * (normal[i] - bypass[i])) < 1e-5f);
+
+    // Force the high-level peak protection with a resonant sine wave.
+    beau::CelloBody loud;
+    float maxLevel = 0;
+    for (int i = 0; i < 24000; ++i) {
+        float sample = 4.f * std::sin(2.f * 3.14159265f * 99 * i / 48000);
+        float y = loud.step(sample, 4, {100, 50, {150, 150, 150, 150}});
+        assert(std::abs(y) < 5.f);
+        maxLevel = std::max(maxLevel, std::abs(y));
+    }
+    assert(maxLevel > 4.5f);
+
     // Isolated bank: unity dry path plus a peak near the 181 Hz body mode.
     beau::CelloBody response;
     const beau::CelloBody::Settings original{};
@@ -309,7 +335,8 @@ void checkBody() {
             h->on(50);
         }
         assert(ref.render(8192) == edited.render(8192));
-        edited.set(index, edited.a->parameters[index].min);
+        const auto &param = edited.a->parameters[index];
+        edited.set(index, param.def == param.min ? param.max : param.min);
         assert(ref.render(8192) != edited.render(8192));
         ref.set(7, 0);
         edited.set(7, 0);
@@ -323,7 +350,7 @@ void checkBody() {
         h->on(50);
     }
     for (int edge = 0; edge < 2; ++edge) {
-        for (int index = 8; index < 14; ++index) {
+        for (int index = 7; index < 14; ++index) {
             const auto &param = clamped.a->parameters[index];
             clamped.set(index, edge ? param.max : param.min);
             invalid.set(index, edge ? INT16_MAX : INT16_MIN);
@@ -331,7 +358,7 @@ void checkBody() {
         assert(clamped.render(8192, 32) == invalid.render(8192, 128));
     }
 
-    wet.set(7, 100);
+    wet.set(7, 400);
     wet.v[4] = 1;
     // Hold all four pole corners at maximum gain, then alternate endpoints faster
     // than the crossfade while bowing, before checking that the tail dies out.
