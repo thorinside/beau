@@ -16,6 +16,7 @@ inspect: .build/BEAU.o
 	arm-none-eabi-size -A $<
 	arm-none-eabi-nm -S --size-sort -C $<
 	arm-none-eabi-nm -u $<
+	python3 -B -c 'import collections, subprocess, sys; obj = sys.argv[1]; allow = {"NT_globals", "_GLOBAL_OFFSET_TABLE_", "expf", "memset", "sinf"}; undef = {line.split()[-1] for line in subprocess.check_output(["arm-none-eabi-nm", "-u", obj], text=True).splitlines() if line.strip()}; extra = sorted(undef - allow); assert not extra, f"Disallowed undefined symbols: {extra}"; defs = subprocess.check_output(["arm-none-eabi-nm", "-g", "--defined-only", obj], text=True).splitlines(); assert any(p[-2:] == ["T", "pluginEntry"] for p in (l.split() for l in defs)), "Missing exported T pluginEntry"; rels = collections.defaultdict(set); [rels[p[4]].add(p[2]) for l in subprocess.check_output(["arm-none-eabi-readelf", "-W", "-r", obj], text=True).splitlines() for p in [l.split()] if len(p) >= 5 and p[2].startswith("R_ARM_")]; bad = {k: sorted(v) for k, v in rels.items() if "R_ARM_GOT_BREL" in v and len(v) > 1}; assert not bad, f"Mixed GOT/non-GOT relocations: {bad}"; print("ELF import and relocation checks passed:", sorted(undef))' $<
 
 .build/replay.elf: .build/BEAU.o replay.cpp
 	arm-none-eabi-g++ $(ARM) -mfpu=fpv5-sp-d16 -nostdlib -Wl,-Ttext=0x10000,-e,play replay.cpp $< -lm -lc -lgcc -o $@

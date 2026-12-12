@@ -1,29 +1,22 @@
 API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed
 MIDI demo peak 2.1068 V
-Host 48000 Hz, 64 frames, us median 28.167 p95 33.916 p99 50.250 max 480.750 missed 0/30000
+Thread CPU max 111.584 us, missed 0/30000
+Host 48000 Hz, 64 frames, us median 28.125 p95 32.500 p99 36.250 max 121.792 missed 0/30000
 API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed
-Host 44100 Hz, 64 frames, us median 10.375 p95 12.541 p99 48.000 max 18903.208 missed 23/30000
+Thread CPU max 30.584 us, missed 0/30000
+Host 44100 Hz, 64 frames, us median 10.292 p95 11.375 p99 12.833 max 48.875 missed 0/30000
 API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed
-Host 96000 Hz, 64 frames, us median 4.875 p95 5.250 p99 9.584 max 73.709 missed 0/30000
+Thread CPU max 40.292 us, missed 0/30000
+Host 96000 Hz, 64 frames, us median 4.750 p95 5.208 p99 5.834 max 59.250 missed 0/30000
 API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed
 MIDI demo peak 2.1068 V
-Host 48000 Hz, 64 frames, us median 9.583 p95 10.416 p99 15.959 max 75.625 missed 0/30000
+Thread CPU max 27.250 us, missed 0/30000
+Host 48000 Hz, 64 frames, us median 9.375 p95 10.375 p99 11.625 max 54.667 missed 0/30000
 ARM SRAM 5356
-M7 instructions per frame (second callback) 2770.9375
+M7 instructions per frame (second callback) 2768.3125
 0 140 RMS V 0.3672768972205899 difference RMS 0.0 peak 0.0
 140 310 RMS V 0.4291968258629747 difference RMS 0.0 peak 0.0
 310 480 RMS V 0.2907895805660982 difference RMS 0.0 peak 0.0
 480 600 RMS V 0.3294363524065138 difference RMS 0.0 peak 0.0
   455 windows, worst 10.6 cents, min r=0.984, AC -25.5 to -14.5 dBFS, median 20–50 vs 80–160 ms -3.6 dB
 midi 17.0 s, -21.1 LUFS, -7.5 dBTP, -7.51 dBFS peak, -21.17 dBFS AC RMS
-Additional host timings with thread CPU counters
-Thread CPU max 33.584 us, missed 0/30000
-Host 44100 Hz, 64 frames, us median 10.541 p95 11.667 p99 15.959 max 36.125 missed 0/30000
-Thread CPU max 42.375 us, missed 0/30000
-Host 96000 Hz, 64 frames, us median 4.875 p95 5.375 p99 6.000 max 62.417 missed 0/30000
-Thread CPU max 52.500 us, missed 0/30000
-Host 48000 Hz, 64 frames, us median 9.625 p95 10.791 p99 14.916 max 77.833 missed 0/30000
-Thread CPU max 64.666 us, missed 0/30000
-Host 44100 Hz, 64 frames, us median 10.542 p95 11.583 p99 13.125 max 81.834 missed 0/30000
-Thread CPU max 51.959 us, missed 0/30000
-Host 44100 Hz, 64 frames, us median 10.541 p95 11.667 p99 16.625 max 73.541 missed 0/30000

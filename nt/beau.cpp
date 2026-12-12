@@ -1,6 +1,40 @@
 #include <distingnt/api.h>
+#include <bit>
+#include <cmath>
+#include <cstdint>
 #include <new>
+
+namespace beau_std {
+using std::exp;
+using std::sin;
+
+// IEEE-754 float32 log2 avoiding libm log2f (absent from disting NT firmware).
+inline float log2(float x) noexcept {
+    if (!(x > 0.f))
+        return -126.f;
+    uint32_t bits = std::bit_cast<uint32_t>(x);
+    int exp = int((bits >> 23) & 0xffu) - 127;
+    if (exp == -127) {
+        x *= 16777216.f;
+        bits = std::bit_cast<uint32_t>(x);
+        exp = int((bits >> 23) & 0xffu) - 151;
+    }
+    float m = std::bit_cast<float>((bits & 0x007fffffu) | 0x3f800000u);
+    if (m >= 1.41421356f) {
+        m *= 0.5f;
+        exp += 1;
+    }
+    float u = (m - 1.f) / (m + 1.f);
+    float u2 = u * u;
+    return float(exp) + 2.88539008f * u *
+                            (1.f + u2 * (0.33333334f +
+                                         u2 * (0.2f + u2 * (0.14285714f + u2 * 0.11111111f))));
+}
+} // namespace beau_std
+
+#define std beau_std
 #include "../experiments/cello/student/voice.hpp"
+#undef std
 
 namespace {
 using namespace beau;
@@ -97,7 +131,7 @@ struct Performance {
                 k += 12 * ((54 - k) / 12);
             if (k > 60)
                 k -= 12 * ((k - 49) / 12);
-            base = 440 * std::exp2((k - 69) / 12.f);
+            base = 440 * std::exp(((k - 69) / 12.f) * 0.6931471805599453f);
             velocity = keys.velocity[current] / 127.f;
             smoothedBend = bend;
         }
@@ -131,7 +165,7 @@ struct Performance {
         smoothedLevel += (level * expression - smoothedLevel) * .004f;
         smoothedBend += (bend - smoothedBend) * .006f;
         if (!(voice.frame & 15)) {
-            c.hz = base * std::exp2(smoothedBend / 12);
+            c.hz = base * std::exp((smoothedBend / 12.f) * 0.6931471805599453f);
             c.level = .51f + .45f * velocity;
             c.beta =
                 (base > 240 && base < 250 ? .115f : base >= 190 ? .109f : .106f) + .014f * point;

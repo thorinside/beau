@@ -154,6 +154,14 @@ void check() {
     assert(std::abs(pitch(edge.render((RATE / 4) & ~3)) - 220) < 2);
     edge.event(0xe0, 127, 127);
     assert(std::abs(pitch(edge.render((RATE / 4) & ~3)) - 246.94f) < 3);
+    edge.event(0xe0, 0, 0);
+    assert(std::abs(pitch(edge.render((RATE / 4) & ~3)) - 196.00f) < 3);
+    edge.event(0xe0, 0, 64);
+    Host range;
+    range.on(43);
+    assert(std::abs(pitch(range.render(RATE)) - 98.00f) < 2);
+    range.on(60);
+    assert(std::abs(pitch(range.render(RATE)) - 261.63f) < 3);
     for (int i = 0; i < 128; i++) {
         edge.on(i);
         edge.on(i);
