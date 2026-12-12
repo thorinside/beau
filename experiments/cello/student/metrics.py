@@ -51,4 +51,4 @@ def compare(name,pcm):
                 worst=abs(b['win'][:,1]).max(),corr=b['win'][:,2].min(),
                 floor=b['win'][:,3].min(),tail=b['tail'],
                 **{k:v.max(initial=0.) for k,v in dist.items()},
-                rms=np.sqrt(np.mean(dist['levels']**2)))
+                mae=np.mean(dist['levels']),rms=np.sqrt(np.mean(dist['levels']**2)))
