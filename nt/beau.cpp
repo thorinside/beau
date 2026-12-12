@@ -75,7 +75,7 @@ constexpr uint8_t route[] = {PitchInput, GateInput, Channel, CV, Playback, Separ
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route},
-                                       {"Resonator", sizeof(resonator), 0, {}, resonator}};
+                                       {"Body", sizeof(resonator), 0, {}, resonator}};
 constexpr _NT_parameterPages menu = {sizeof(pages) / sizeof(*pages), pages};
 
 // Unique held notes in press order. One current voice, never two during a change.

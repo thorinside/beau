@@ -1,6 +1,6 @@
 # Local build and evidence
 
-## Resonator controls
+## Body controls
 
 From `nt/`, use Apple Clang, Arm GNU 15.3, Python with NumPy and Make:
 

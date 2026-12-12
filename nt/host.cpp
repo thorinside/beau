@@ -76,7 +76,7 @@ struct Host {
                a->parameters[17].max == 100);
         const auto &page = a->parameterPages->pages[2];
         constexpr uint8_t indices[] = {7, 8, 9, 10, 11, 12, 13};
-        assert(std::strcmp(page.name, "Resonator") == 0);
+        assert(std::strcmp(page.name, "Body") == 0);
         assert(std::equal(page.params, page.params + page.numParams, std::begin(indices), std::end(indices)));
     }
     void set(int index, int value) {

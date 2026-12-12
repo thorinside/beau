@@ -77,7 +77,7 @@ player adjusts bow speed and pressure over the stroke. It is not direct
 pressure CV; use CC74 for base bow pressure. For a repeated D3 figure try
 Stroke at 800 ms, Player at half, then lean on CC74 and vary CC11.
 
-## Resonator page
+## Body page
 
 The resonator colors the output without changing the bow or string pitch.
 It can ring briefly after release; MIDI Stop clears the tail immediately.
