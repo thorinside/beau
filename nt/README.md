@@ -16,7 +16,7 @@ clear notes, pedals and expression immediately.
 | --- | --- | --- |
 | Player | 100% | Hand response from off to full. CC2 scales this setting from zero to unity. |
 | Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
-| Gate Mode | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
+| Stroke Type | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
 | Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. Greyed out in Gate mode. |
 | Pitch | None | 1 V/oct input, bus 1–64. 0 V is MIDI 48 (130.81 Hz). |
 | Gate | None | Gate input, bus 1–64. A rising edge starts a note and a falling edge releases it. |
@@ -29,9 +29,9 @@ clear notes, pedals and expression immediately.
 
 ## Playing with CV
 
-On **Bow**, assign **Pitch** and **Gate** to your sequencer's buses.
-For example, patch pitch into Input 1 and gate into Input 2. Choose
-**Gate Mode → Stroke** and set Stroke to 500 ms to hear a reversal every
+At the top of **Routing**, assign **Pitch** and **Gate** to your sequencer's buses.
+For example, patch pitch into Input 1 and gate into Input 2. On **Bow**, choose
+**Stroke Type → Stroke** and set Stroke to 500 ms to hear a reversal every
 half second while the gate is high. Choose **Gate** for one continuous
 bow, even beyond five seconds. Both modes release on gate low and
 retain the Stroke setting. These modes also apply to held MIDI notes.

@@ -15,8 +15,8 @@ The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-Pitch, Gate and Gate Mode append plug-in indices 18–20. The two CV buses
-default to None and Gate Mode defaults to Stroke. The gate detector runs
+Pitch, Gate and Stroke Type append plug-in indices 18–20. The two CV buses
+default to None and Stroke Type defaults to Stroke. The gate detector runs
 at the host rate. Pitch tracks at the voice's 3 kHz control rate. For an
 open-ended bow the 4 s reference envelope holds at its midpoint while the
 string, hand and vibrato continue. Gate release uses the voice fade.

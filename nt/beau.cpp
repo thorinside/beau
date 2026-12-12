@@ -45,10 +45,10 @@ constexpr Model model = {
 enum Param {
     Player, Stroke, Level, Channel, CV, OutputA, ModeA, BodyMix,
     BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation,
-    PitchInput, GateInput, GateMode, Count
+    PitchInput, GateInput, StrokeType, Count
 };
 constexpr const char *playbackNames[] = {"Separate", "Stereo"};
-constexpr const char *gateModes[] = {"Stroke", "Gate"};
+constexpr const char *strokeTypes[] = {"Stroke", "Gate"};
 constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
                                         {"Level", 0, 100, 80, kNT_unitPercent, 0, nullptr},
@@ -67,11 +67,11 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"Separation", 0, 100, 33, kNT_unitPercent, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Pitch", 0, 0)
                                         NT_PARAMETER_CV_INPUT("Gate", 0, 0)
-                                        {"Gate Mode", 0, 1, 0, kNT_unitEnum, 0, gateModes}
+                                        {"Stroke Type", 0, 1, 0, kNT_unitEnum, 0, strokeTypes}
 };
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
-constexpr uint8_t performance[] = {Player, GateMode, Stroke, Level, PitchInput, GateInput};
-constexpr uint8_t route[] = {Channel, CV, Playback, Separation, OutputA, ModeA, OutputB, ModeB};
+constexpr uint8_t performance[] = {Player, StrokeType, Stroke, Level};
+constexpr uint8_t route[] = {PitchInput, GateInput, Channel, CV, Playback, Separation, OutputA, ModeA, OutputB, ModeB};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route},
@@ -288,7 +288,7 @@ void updateControlUi(_NT_algorithm *a) {
         return;
     const auto offset = NT_parameterOffset();
     NT_setParameterGrayedOut(slot, Separation + offset, a->v[Playback] != 1);
-    NT_setParameterGrayedOut(slot, Stroke + offset, a->v[GateMode] == 1);
+    NT_setParameterGrayedOut(slot, Stroke + offset, a->v[StrokeType] == 1);
 }
 void step(_NT_algorithm *a, float *bus, int blocks) {
     if (blocks <= 0 || uint32_t(blocks) > NT_globals.maxFramesPerStep / 4)
@@ -325,7 +325,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
     }
     const CelloBody::Settings body = {read(BodyTune), read(BodyQ),
                                      {read(Body99), read(Body157), read(Body181), read(Body211)}};
-    const int ms = a->v[GateMode] == 1 ? 0 : read(Stroke);
+    const int ms = a->v[StrokeType] == 1 ? 0 : read(Stroke);
     float ratio = fs / bound(NT_globals.sampleRate, 32000, 192000);
     for (int i = 0; i < n; i++) {
         if (gate)
@@ -377,7 +377,7 @@ constexpr _NT_factory makeFactory() {
     f.parameterChanged = [](_NT_algorithm *a, int index) {
         if (index == Channel)
             panic(a);
-        if (index == Playback || index == GateMode)
+        if (index == Playback || index == StrokeType)
             updateControlUi(a);
         if (index == GateInput) {
             auto &instrument = *static_cast<Instrument *>(a);

@@ -50,17 +50,19 @@ struct Host {
         assert(a->parameters[7].max == 400);
         assert(a->parameterPages->numPages == 3);
         const auto &bow = a->parameterPages->pages[0];
-        constexpr uint8_t bowParams[] = {0, 20, 1, 2, 18, 19};
+        constexpr uint8_t bowParams[] = {0, 20, 1, 2};
         assert(std::equal(bow.params, bow.params + bow.numParams, std::begin(bowParams), std::end(bowParams)));
         for (int i : {18, 19}) {
             const auto &input = a->parameters[i];
             assert(input.unit == kNT_unitCvInput && input.min == 0 && input.max == 64);
         }
+        assert(std::strcmp(a->parameters[20].name, "Stroke Type") == 0);
         assert(a->parameters[20].unit == kNT_unitEnum);
         assert(std::strcmp(a->parameters[20].enumStrings[0], "Stroke") == 0);
         assert(std::strcmp(a->parameters[20].enumStrings[1], "Gate") == 0);
         const auto &routing = a->parameterPages->pages[1];
-        constexpr uint8_t routes[] = {3, 4, 16, 17, 5, 6, 14, 15};
+        constexpr uint8_t routes[] = {18, 19, 3, 4, 16, 17, 5, 6, 14, 15};
+        assert(std::strcmp(routing.name, "Routing") == 0);
         assert(std::equal(routing.params, routing.params + routing.numParams, std::begin(routes), std::end(routes)));
         assert(a->parameters[14].unit == kNT_unitAudioOutput && a->parameters[14].min == 0 &&
                a->parameters[14].max == kNT_lastBus && a->parameters[15].unit == kNT_unitOutputMode);
