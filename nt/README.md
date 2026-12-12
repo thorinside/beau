@@ -1,149 +1,207 @@
-# BEAU · playing guide
+# BEAU playing guide
 
-BEAU is a single bowed voice. Start on MIDI channel 1 with note 50
-(D3, 146.83 Hz) at velocity 100. Listen on bus 13. It adds to the bus
-by default. Hold for at least five seconds to hear the bow turn.
+BEAU plays one bowed cello voice on the Expert Sleepers disting NT.
+Use a keyboard, a CV sequencer, or both. A held note can last for one
+continuous bow or a series of timed strokes.
 
-The newest held note wins. Releasing it returns to the last held note.
-Repeating a note retriggers it and one note-off releases it. Sustain
-holds the last sound after all keys lift. MIDI notes 0–127 play in their
-requested octaves. The pitch wheel bends up to two semitones.
-New pitches fade the old voice for 6 ms before starting. Normal key release
-takes 40 ms. CC120, CC123, Stop, System Reset and a MIDI channel change
-clear notes, pedals and expression immediately.
+## Getting started
 
-| Control | Default | Behavior |
+### Install BEAU
+
+1. Download `Beau.o` from the [BEAU releases](https://github.com/thorinside/beau/releases).
+2. Copy it to `/programs/plug-ins/` on the microSD card. If you downloaded
+   the ZIP instead, extract it at the root of the card. When upgrading,
+   replace the old BEAU file so the card has only one copy of the plugin.
+3. Start the NT with the card inserted. Choose **Add algorithm** and
+   select **BEAU**. Check that **Bypass** is off.
+4. Connect **Output 1** to your mixer. Start with the mixer level low.
+
+BEAU uses plugin API 13, introduced in [firmware 1.15.0](https://www.expert-sleepers.co.uk/distingNTfirmwareupdates.html).
+If BEAU is missing, check **Misc → Plug-ins → View info** for the scan result.
+
+### Play with MIDI
+
+Leave **Pitch** and **Gate** at **None**. Send MIDI note 50 at velocity 100
+on channel 1. Hold this D3 at 146.83 Hz for five seconds. You'll hear the bow
+turn after four seconds. Release the key to stop.
+
+### Play with CV
+
+1. Patch a 1 V/oct pitch signal into **Input 1** and a gate into **Input 2**.
+2. On **Routing**, set **Pitch** to Input 1 and **Gate** to Input 2.
+3. Start with the gate low. Raise it above 1 V. With pitch at 0 V,
+   you'll hear MIDI note 48 at 130.81 Hz.
+4. Keep the gate high and slide the pitch up by 1 V. The note rises
+   an octave without a new attack. Lower the gate to release the note.
+
+### Hear the body
+
+The initial sound is the dry string. On the **Body** page, turn **Body**
+up to 50%. Try G2, MIDI note 43 at 98 Hz. It excites the lowest resonance
+at 99 Hz. Save your NT preset to keep the settings.
+
+### How the sound was made
+
+BEAU began with a simulation of 21 bundles of bow hair gripping and
+slipping against a string. A smaller model learned the wave shape at
+the bridge from thousands of simulated cycles. It generates the sound
+as you play. Listening tests on the NT led to a shorter bow brush that
+tracks the pitch of each note.
+
+## Bow
+
+Use **Stroke Type** to decide what happens while you hold a key or gate.
+**Stroke** changes direction at regular intervals. **Gate** keeps one bow
+going until release. Both choices work with MIDI and CV.
+
+| Control | Default | Range and effect |
 | --- | --- | --- |
-| Player | 100% | Hand response from off to full. CC2 scales this setting from zero to unity. |
-| Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
-| Stroke Type | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
-| Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. Greyed out in Gate mode. |
-| Attack | 0 ms | 0–2000 ms of extra time for bow pressure to build on a new note. Zero keeps the original attack. |
-| Vibrato Delay | 105 ms | Wait 0–2000 ms after each stroke starts. |
-| Vibrato Fade | 230 ms | Take 0–2000 ms to reach the selected depth. Zero starts at full depth after the delay. |
-| Vibrato Depth | 50% | 0–100%. The previous maximum is now 50%. At 100% the pitch excursion doubles. |
-| Vibrato CC | 1 | Off or CC1–119 on the selected MIDI channel. Scales Depth from zero to full. |
-| Vibrato CV | None | Bus 1–64. Adds 20 percentage points per volt after the CC, limited to 0–100%. |
-| Pitch | None | 1 V/oct input, bus 1–64. 0 V is MIDI 48 (130.81 Hz). |
-| Gate | None | Gate input, bus 1–64. A rising edge starts a note and a falling edge releases it. |
-| Level | 80% | Scales this voice's contribution. |
-| MIDI channel | 1 | 1–16 |
-| Playback mode | Separate | Separate sends string to A and resonator to B. Stereo centres the string and spreads the body modes. |
-| Separation | 33% | Stereo width, 0–100%. Greyed out in Separate, with the last value retained. |
-| Output A | 13 | First bus, 1–64, with its own Add or Replace mode. |
-| Output B | None | Optional second bus, 1–64, with its own Add or Replace mode. |
+| Player | 100% | 0–100%. Sets how strongly the simulated hand adjusts speed and pressure during a stroke. |
+| Stroke Type | Stroke | Stroke or Gate. Gate greys out the time control and keeps its setting. |
+| Stroke | 4000 ms | 350–5000 ms per stroke. A change takes effect at the next turn or new note. |
+| Attack | 0 ms | 0–2000 ms of extra time for bow pressure to build. |
+| Vibrato Delay | 105 ms | 0–2000 ms before vibrato begins on each stroke. |
+| Vibrato Fade | 230 ms | 0–2000 ms to reach the selected depth after the delay. |
+| Vibrato Depth | 50% | 0–100%. Zero removes vibrato unless a CV adds it back. |
+| Level | 80% | 0–100%. Adjusts the volume of both outputs. |
 
-## Bow attack
+### A slow entrance
 
-Try **Attack** at 500 ms on a sustained D3. The bow brushes the string
-briefly as the note starts. With Attack above zero, the contact sound
-follows the pitch and varies from note to note. It eases in over 20 ms
-and fades out by 120 ms. Attack sets how gradually the pressure builds
-toward the level set by the player and CC74. The voice captures Attack
-at note start, including a new gate. Bow reversals and pitch changes
-under a held CV gate continue the same attack. Short notes can end
-before full pressure is reached.
+Select **Gate**. Set **Attack** and **Vibrato Delay** to 500 ms each.
+Set **Vibrato Fade** to 300 ms. Play D3. The pressure builds for half a
+second. The vibrato then grows to full depth by 800 ms.
 
-## Vibrato
+With **Attack** above zero, you hear a brief brush that follows the
+string's pitch. It fades in over 20 ms and ends by 120 ms. A longer
+attack stretches the pressure ramp alone. Play a fresh note to hear a change.
 
-On **Bow**, try a sustained D3 (MIDI 50) with Delay at 500 ms and Fade at
-300 ms. The pitch starts straight and reaches the selected depth after 800 ms.
-Each timed bow reversal restarts the delay. A stroke shorter than the
-delay stays straight. Choose Gate for an uninterrupted swell. Vibrato
-is suppressed below 100 Hz, including unbent G2 (MIDI 43).
+### Repeated bows
 
-On **Routing**, assign **Vibrato CV** and set Depth to 0% for a 0–5 V
-envelope, or 50% for ±2.5 V. Existing knob and CC settings keep their
-sound. The same CV now adds twice as much vibrato, so halve the incoming
-voltage to match an older modulation amount. The selected **Vibrato CC**
-starts at full scale and resets to full when reassigned. Its other functions still apply
-if you select a CC already in use. Choose Off for knob and CV control alone.
+Choose **Stroke**, set **Stroke** to 500 ms, and hold D3. Each reversal
+restarts the vibrato delay. At a delay of 500 ms the note stays straight.
+Lower the delay to 100 ms to let vibrato through on each stroke.
 
-## Playing with CV
+A reversal leaves the attack ramp running. The same applies to a pitch
+slide under a held CV gate. Below 100 Hz, BEAU suppresses vibrato.
+Use D3 to check the effect.
 
-At the top of **Routing**, assign **Pitch** and **Gate** to your sequencer's buses.
-For example, patch pitch into Input 1 and gate into Input 2. On **Bow**, choose
-**Stroke Type → Stroke** and set Stroke to 500 ms to hear a reversal every
-half second while the gate is high. Choose **Gate** for one continuous
-bow, even beyond five seconds. Both modes release on gate low and
-retain the Stroke setting. These modes also apply to held MIDI notes.
+## Routing
 
-Pitch tracks continuously at 1 V/oct, including fractional semitones.
-Try −1 V for MIDI 36 (65.41 Hz), 0 V for MIDI 48 (130.81 Hz), or +2 V
-for MIDI 72 (523.25 Hz). The input stops at MIDI 0 (−4 V) and MIDI 127
-(about +6.583 V) before pitch bend. With Pitch alone, MIDI triggers the
-bow and CV supplies pitch. With Gate alone, the note is MIDI 48. CV
-gates use velocity 100.
+The NT numbers its inputs as buses 1–12 and outputs as buses 13–20.
+Buses 21–64 are internal. Choose **None** to disconnect an optional input.
 
-Earlier builds shifted notes into MIDI 43–60 by octaves. Sequences
-outside that range now play in their original registers. Low notes
-can emphasize overtones. Very high notes become quieter and more
-sine-like as the upper harmonics roll off.
+| Control | Default | What to connect |
+| --- | --- | --- |
+| Pitch | None | A 1 V/oct pitch source. The input tracks continuously between semitones. |
+| Gate | None | A gate opens at 1 V and closes at 0.5 V. It triggers at velocity 100. |
+| MIDI channel | 1 | Choose channel 1–16 for notes and controllers. |
+| Player CV | None | An envelope or pedal to vary the hand response. |
+| Vibrato CC | 1 | Choose Off or CC1–119 to control vibrato depth. |
+| Vibrato CV | None | An envelope or pedal to vary vibrato depth. |
+| Playback mode | Separate | Separate or Stereo. Assign two distinct output buses to hear the difference. |
+| Separation | 33% | 0–100% stereo width. Separate greys it out and retains the value. |
+| Output A | Output 1 | Bus 13 by default. Choose any bus from 1 to 64. |
+| Output A mode | Add | Add or Replace. |
+| Output B | None | Optional second output on any bus from 1 to 64. |
+| Output B mode | Add | Add or Replace. |
 
-Gate opens at 1 V and closes at 0.5 V. A patched Gate takes over from
-MIDI notes and sustain. MIDI expression, pitch bend and panic still work.
-After panic or a live gate bus change, let the gate go low before the
-next rise. Set Gate to None to resume MIDI note control.
+### Combine MIDI and CV
 
-## Routing and stereo width
+| Assigned inputs | What starts the bow | What sets the pitch |
+| --- | --- | --- |
+| Neither | MIDI notes and sustain | MIDI note |
+| Pitch only | MIDI notes and sustain | Pitch CV |
+| Gate only | Gate | MIDI note 48 at 130.81 Hz |
+| Pitch and Gate | Gate | Pitch CV |
 
-On **Routing**, try **Output A** on Output 7 (bus 19, left) and
-**Output B** on Output 8 (bus 20, right). Turn up **Body**.
-In **Separate**, A carries the dry string and B carries only the
-resonator, including its release tail. With **Body** at 0%, B is silent.
+With **Gate** assigned, MIDI notes and sustain have no effect. Pitch bend
+and other expression controls still work. After a gate bus change or panic,
+let the gate go low before the next rise.
 
-In **Stereo**, the dry string stays centred. **Separation** spreads the
-99 and 181 Hz modes toward A and the 157 and 211 Hz modes toward B.
-At 0% both channels are identical. At 100% the body is widest. Turn up
-**Body** to hear the width. Mode and width changes fade over up to
-5.3 ms. Level and MIDI expression affect both signals.
+Pitch CV spans MIDI notes 0 to 127 before pitch bend, from −4 V to about
++6.583 V. A voltage of −1 V plays MIDI note 36 at 65.41 Hz. At +2 V you'll
+hear MIDI note 72 at 523.25 Hz. Very high notes grow quieter as the upper
+harmonics fall away.
 
-With B set to **None** or the same bus as A, either mode sends the
-combined sound once via A. Add preserves existing bus audio. Replace
-overwrites it even during silence. The ±5 V ceiling applies to BEAU's
-contribution. The combined sound has its own peak protection, so loud
-peaks can differ when you sum two outputs externally.
+## Body and outputs
 
-## MIDI and Player CV
+The **Body** page adds four resonances to the string. Each one responds
+most strongly when a note or one of its harmonics lands near that frequency.
+The body can ring briefly after you release a note.
 
-CC1 scales Vibrato Depth by default. CC11 sets expression
-(silent to full, initially full). CC71 moves the contact toward the
-fingerboard as it rises. CC74 increases pressure. Both start at 64.
-CC64 is sustain. In Stroke mode, crossing 64 upwards on CC68 requests a reversal.
-Return it below 64 before the next request. Player CV changes how much the
-player adjusts bow speed and pressure over the stroke. It is not direct
-pressure CV; use CC74 for base bow pressure. For a repeated D3 figure try
-Stroke at 800 ms, Player at half, then lean on CC74 and vary CC11.
+| Control | Default | Range and effect |
+| --- | --- | --- |
+| Body | 0% | 0–100%. Raises the resonator level. At zero the resonator is silent. |
+| Body Tuning | 100% | 75–125%. Shifts all four resonances together. The string stays in tune. |
+| Body Q | 50% | 50–150%. Lower values give a broad, short response. Higher values give a narrower, longer ring. |
+| 99, 157, 181 and 211 Hz Mode | 100% each | 0–150% per mode. Set a mode to zero to mute it. The labels show the frequencies at 100% tuning. |
 
-## Body page
+### Mono
 
-The resonator colors the output without changing the bow or string pitch.
-It can ring briefly after release; MIDI Stop clears the tail immediately.
+Leave **Output B** at **None**. Output A carries the combined sound in
+either playback mode. Assigning A and B to the same bus also produces a
+single mix.
 
-| Control | Range | Default | What it does |
-| --- | --- | --- | --- |
-| Body | 0–100% | 0% | Sets the resonator level before routing. 0% bypasses it. 50% is the previous maximum. 100% doubles that contribution before peak protection. |
-| Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
-| Body Q | 50–150% | 50% | Lower for broader, shorter ringing. Raise for narrower, longer ringing. Saved Q values still apply. |
-| 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
+### Mix the string and body yourself
 
-To hear the low mode, hold G2 (MIDI 43) with Body Tuning at 100% and
-Body Q at 50%. Sweep **Body** from 0% to 100%. Above 12.5%, BEAU
-softens loud peaks as they approach ±5 V. At 50% and above this starts
-at ±4 V. Existing presets keep their gain and show the rescaled value.
+On **Routing**, assign **Output A** to Output 7, bus 19, and **Output B**
+to Output 8, bus 20. Choose **Separate**. Raise **Body** to 50% and play G2.
 
-**Body** ramps by 12.5 percentage points in about 5.3 ms (42.7 ms for
-the full range). Mode levels ramp over at most
-32 ms, and tuning and Q crossfade over about 43 ms. Rapid tuning and Q
-edits use the latest setting on the next fade. For the original voicing,
-set Body Tuning, Body Q and each mode to 100%. The archived demo below
-uses the original dry sound.
+Listen to A for the dry string. Solo B to hear the resonator and its tail.
+Try a long reverb on B while keeping A dry. Changing **Body** affects B alone.
 
-[Hear the MIDI take](../listening/cello-aln/midi.wav) ·
-[Compare with V4](../listening/cello-aln/README.md) ·
-[Local builds and verification](BUILD.md)
+### Stereo
 
-This is an API 13 development build. The voice runs at 48 kHz internally.
-The live controller uses the selected stroke duration while the key is
-down. The matched offline scores know the release time in advance, so
-their phrasing will differ. Hardware CPU headroom remains unverified.
+Keep those outputs and switch to **Stereo**. Pan A left and B right.
+At 0% **Separation** both sides sound identical. Raise it to 75%.
+The string stays centred. The 99 and 181 Hz modes lean left, while
+the 157 and 211 Hz modes lean right. The width cancels when you sum
+the channels to mono.
+
+### Share a bus
+
+**Add** preserves audio already on the bus. **Replace** overwrites that
+audio even while BEAU is silent. BEAU limits its own contribution to
+±5 V. Other sounds on a shared bus can raise the total above that level.
+The mono mix has its own peak protection, so an external sum can differ
+on loud peaks.
+
+## MIDI and expression
+
+The newest held note takes priority. Release it to return to the previous
+held note. Playing the same note twice retriggers it. One note-off releases
+it. BEAU covers MIDI notes 0–127 in their original octaves. A note change
+fades the old voice over 6 ms. A normal release takes up to 40 ms.
+
+| Message | What you hear |
+| --- | --- |
+| Pitch wheel | Bend up or down by two semitones. |
+| CC1 by default | Scales **Vibrato Depth** from zero to the knob setting. Change **Vibrato CC** on Routing to use another controller. |
+| CC2 | Scales **Player** from zero to the knob setting. |
+| CC11 | Expression controls both outputs from silence to full level. |
+| CC64 | Values of 64 and above sustain the last note after you lift the keys. |
+| CC68 | In Stroke mode, cross 64 upwards to reverse the bow. Return below 64 before the next request. |
+| CC71 | Higher values move the contact point toward the fingerboard. Starts at 64. |
+| CC74 | Higher values increase bow pressure. Starts at 64. |
+
+Player, vibrato and expression controllers start at full scale.
+Reassigning **Vibrato CC** resets its scale to full. Choose **Off** for
+knob and CV control alone. If you choose a CC already in use, both
+functions respond.
+
+### Control depth with an envelope
+
+Set **Vibrato Depth** to 0% and patch a 0–5 V envelope to **Vibrato CV**.
+Each volt adds 20 percentage points after the CC. The result stays
+between 0% and 100%. For a bipolar signal of ±2.5 V, start at 50%
+with the controller at full scale. **Player CV** follows the same rule.
+
+### If a note sticks or goes silent
+
+- **Stuck note**. Send CC120 or CC123 on the selected channel. MIDI Stop,
+  System Reset and a channel change also clear notes, sustain, expression
+  state and the body tail.
+- **Silent keyboard**. Set **Gate** to **None**. Check the MIDI channel,
+  Level, CC11 and Bypass. Monitor A first.
+- **Silent B or no width**. Choose distinct output buses and raise **Body**.
+  Use **Stereo** for width or **Separate** to hear the body alone on B.

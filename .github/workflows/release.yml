@@ -1,0 +1,86 @@
+name: Verify and package BEAU
+on:
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify version and vendored API
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat nt/api-revision)" = c1542ab705ce288a8d3c13bf4aaaa4c88a2c22c4
+          echo 'ba1a117d4e037170a1775dc78f9db7297e1dfaef3a4b79e4fab72abdaa61279d  nt/include/distingnt/api.h' | sha256sum -c -
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+            test "$(git rev-parse "$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          fi
+      - name: Install build and document tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang clang-tidy cppcheck libclang-rt-dev \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-dev \
+            pandoc poppler-utils weasyprint fonts-dejavu-core python3-venv
+          python3 -m venv nt/.build/env
+          nt/.build/env/bin/pip install unicorn==2.1.4
+      - name: Test the voice and check memory access
+        working-directory: nt
+        run: |
+          make check sanitize
+          clang-tidy -checks='-*,clang-analyzer-*' -warnings-as-errors='clang-analyzer-*' beau.cpp -- \
+            -std=c++20 -Iinclude -I.build -I../experiments/cello/student
+          cppcheck --std=c++20 --error-exitcode=1 --suppress=missingIncludeSystem \
+            -Iinclude -I.build -I../experiments/cello/student beau.cpp
+      - name: Replay ARM audio and package a reproducible object
+        working-directory: nt
+        run: |
+          make hardware emulate release-package
+          make -B hardware
+          cmp .build/Beau.o .build/release/Beau.o
+          cd .build/release
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beau-${{ github.sha }}
+          path: nt/.build/release/*
+          if-no-files-found: error
+          include-hidden-files: true
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: beau-${{ github.sha }}
+          path: release
+      - name: Verify release assets
+        working-directory: release
+        run: sha256sum -c SHA256SUMS
+      - name: Publish BEAU
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "BEAU $GITHUB_REF_NAME" \
+            --notes "A monophonic bowed cello for the Expert Sleepers disting NT. Play with MIDI or pitch CV and gate. Use timed strokes or one continuous bow, then mix the string and body separately or in stereo.
+
+          Copy Beau.o to /programs/plug-ins/ on the microSD card, or extract the ZIP at the card root. Keep one copy. The PDF covers setup, controls and patch examples. Uses plugin API 13."

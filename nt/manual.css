@@ -1,0 +1,23 @@
+@page {
+  size: A4;
+  margin: 20mm 18mm;
+  @top-left { font: bold 9pt "DejaVu Sans"; color: #934221; }
+  @top-right { content: "disting NT"; font: 9pt "DejaVu Sans"; color: #49535c; }
+  @bottom-right { content: counter(page) "   /   " counter(pages); font: 9pt "DejaVu Sans"; }
+}
+body { margin: 0; font: 10.5pt/1.42 "DejaVu Sans"; color: #182732; }
+h1, h2, h3 { line-height: 1.15; margin: 1.1em 0 .4em; }
+h1 { margin-top: 0; font-size: 24pt; }
+h2 { font-size: 19pt; color: #934221; }
+h2 ~ h2 { break-before: page; }
+h3 { font-size: 13pt; }
+p, ol, ul { margin: .55em 0; }
+li { margin: .35em 0; }
+ol, ul { padding-left: 1.6em; }
+a { color: #026768; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 9.5pt; }
+thead { background: #203844; color: white; }
+th, td { padding: .46em .6em; text-align: left; vertical-align: top; }
+td:first-child { font-weight: bold; width: 25%; }
+td:nth-child(2):not(:last-child) { width: 18%; }
+tr:nth-child(even) { background: #eff3f4; }

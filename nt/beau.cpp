@@ -105,7 +105,7 @@ struct Keys {
             wanted = key;
             change = true;
         } else if (wanted == key) {
-            if (count) {
+            if (count > 0) {
                 wanted = order[count - 1];
                 change = true;
             } else if (!pedal)
@@ -460,7 +460,7 @@ constexpr _NT_factory makeFactory() {
     };
     f.construct = [](const _NT_algorithmMemoryPtrs &mem, const _NT_algorithmRequirements &,
                      const int32_t *) -> _NT_algorithm * {
-        auto *a = new (mem.sram) Instrument{};
+        Instrument *a = new (mem.sram) Instrument{};
         a->delay = new (mem.dram) Voice::Delay;
         a->parameters = parameters;
         a->parameterPages = &menu;

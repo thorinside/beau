@@ -2,7 +2,13 @@
 
 ## Building and checking BEAU
 
-From `nt/`, use Apple Clang, Arm GNU 15.3, Python with NumPy and Make:
+From `nt/`, run `make hardware inspect` to build and inspect
+`.build/Beau.o`. You need Arm GNU C++ with C++20 support, Python 3,
+Make and patch. The build verifies the model files before compiling.
+
+For host and replay checks, use Clang on macOS or Ubuntu 24.04.
+On Linux, set `CXX=clang++`. On macOS, `make all` also builds the
+native library. The following commands use uv for the replay environment.
 
 ```sh
 make all check sanitize inspect
@@ -11,9 +17,23 @@ uv pip install --python .build/env/bin/python unicorn==2.1.4
 make emulate
 ```
 
-The ARM object is `.build/bow.o`. `make evidence` copies it and the
-native library to `.build/evidence`; it does not replace the archived
-checkpoint binaries or audition.
+On macOS, `make evidence` copies the hardware object and native library
+to `.build/evidence`. Git ignores the build directory and object files.
+
+## Release package
+
+Run `make release-package` with Pandoc, WeasyPrint, DejaVu Sans and
+Poppler installed. Check the files with
+`(cd .build/release && sha256sum -c SHA256SUMS)`.
+The ZIP contains only `programs/plug-ins/Beau.o`. The standalone object,
+playing guide PDF, build provenance and checksums accompany it.
+
+The [release workflow](../.github/workflows/release.yml) verifies pushes to
+main and dev, pull requests and manual builds. A version tag must match
+[VERSION](../VERSION) with a leading `v`. Only a tag push publishes the
+verified artifacts. The vendored API header matches [this revision](api-revision).
+
+## Performance controls and verification
 
 Vibrato Delay, Fade, Depth, CC and CV append plug-in indices 21–25.
 Vibrato Depth retains its original gain per raw step. The display maps
@@ -126,17 +146,14 @@ loader measurements.
 ## Original checkpoint evidence
 
 The [player guide](README.md) covers the mappings. The [student report](../experiments/cello/student/README.md)
-covers the fit. The checked-in [Cortex-M7 object](builds/BEAU.o) and
-[Apple silicon library](builds/BEAU.dylib) are local development builds.
-Check them with `shasum -a 256 -c builds/SHA256SUMS` from this directory.
+covers the fit. The [Apple silicon library](builds/BEAU.dylib) and
+inspection logs document an earlier development build. Check the library
+with `shasum -a 256 -c builds/SHA256SUMS` from this directory.
 
 The [official API header](https://github.com/expertsleepersltd/distingNT_API/blob/c1542ab705ce288a8d3c13bf4aaaa4c88a2c22c4/include/distingnt/api.h)
 is vendored verbatim at the [recorded revision](api-revision) with its MIT
-notice. It declares API 13 and 64 buses. GUID ThBo, a single factory,
-seven parameters and two pages. No minimum firmware version has been
-verified. Neal reported good sound on the NT with two sequencers using
-`bow.o`; the checkpoint builds `BEAU.o`. The file loaded on the NT was not
-available for a checksum comparison. The checks below do not exercise the
+notice. It declares API 13 and 64 buses. The original checkpoint had GUID
+ThBo, a single factory, seven parameters and two pages. The checks below do not exercise the
 firmware loader, Rack or nt_emu.
 
 To reproduce these archived results, check out `c2bcfde` in a separate
