@@ -43,7 +43,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
         v[7] = 800;
         v[21] = 0;
         v[22] = 90;
-        v[23] = 70;
+        v[23] = 200;
         v[24] = 16;
         v[25] = 1;
         f->midiMessage(a, 0xb0, 16, 100);

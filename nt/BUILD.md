@@ -16,6 +16,10 @@ native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
 Vibrato Delay, Fade, Depth, CC and CV append plug-in indices 21–25.
+Vibrato Depth retains its original gain per raw step. The display maps
+0–200 to 0–100%, with raw 100 (50%) as the default. CC scales the knob
+before the CV is added. A 5 V input spans the extended range.
+
 Attack uses index 26. The build verifies the locked model, then applies
 `performance.patch` to produce a header in `.build`. Attack ramps the
 periodic string and the load seen by the hand across joined strokes.
@@ -86,14 +90,14 @@ SRAM and 32,768 bytes of DRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
 The vibrato replay exercises a zero delay, 90 ms fade, CC16 and depth
-CV with Body at 100%. The attack replay uses a 500 ms pressure ramp.
+CV with Vibrato Depth and Body at 100%. It matched the desktop bit for bit.
+The attack replay uses a 500 ms pressure ramp.
 The range replay drives Pitch from −4 V to +2 V and then beyond the
 upper limit to +7 V.
-The ARM and desktop sine functions round differently on these phrases.
+The ARM and desktop sine functions can round differently on these phrases.
 Each requires a bit-exact second pass with the desktop `sinf`.
-With the original libraries, peak
-and relative errors were 0.146 mV and −89.34 dB for timed CV, and
-0.104 mV and −92.57 dB for vibrato. Attack measured 0.043 mV and
+With the original libraries, peak and relative errors were 0.146 mV
+and −89.34 dB for timed CV. Attack measured 0.043 mV and
 −90.27 dB. The range replay measured 0.045 mV and −89.74 dB. All require
 peak error below 0.2 mV and relative error below −85 dB.
 

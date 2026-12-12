@@ -21,7 +21,7 @@ clear notes, pedals and expression immediately.
 | Attack | 0 ms | 0–2000 ms of extra time for bow pressure to build on a new note. Zero keeps the original attack. |
 | Vibrato Delay | 105 ms | Wait 0–2000 ms after each stroke starts. |
 | Vibrato Fade | 230 ms | Take 0–2000 ms to reach the selected depth. Zero starts at full depth after the delay. |
-| Vibrato Depth | 100% | 0–100% of the player's natural vibrato. |
+| Vibrato Depth | 50% | 0–100%. The previous maximum is now 50%. At 100% the pitch excursion doubles. |
 | Vibrato CC | 1 | Off or CC1–119 on the selected MIDI channel. Scales Depth from zero to full. |
 | Vibrato CV | None | Bus 1–64. Adds 20 percentage points per volt after the CC, limited to 0–100%. |
 | Pitch | None | 1 V/oct input, bus 1–64. 0 V is MIDI 48 (130.81 Hz). |
@@ -46,14 +46,16 @@ before full pressure is reached.
 ## Vibrato
 
 On **Bow**, try a sustained D3 (MIDI 50) with Delay at 500 ms and Fade at
-300 ms. The pitch starts straight and reaches full vibrato after 800 ms.
+300 ms. The pitch starts straight and reaches the selected depth after 800 ms.
 Each timed bow reversal restarts the delay. A stroke shorter than the
 delay stays straight. Choose Gate for an uninterrupted swell. Vibrato
 is suppressed below 100 Hz, including unbent G2 (MIDI 43).
 
 On **Routing**, assign **Vibrato CV** and set Depth to 0% for a 0–5 V
-envelope, or 50% for ±2.5 V. The selected **Vibrato CC** starts at full
-scale and resets to full when reassigned. Its other functions still apply
+envelope, or 50% for ±2.5 V. Existing knob and CC settings keep their
+sound. The same CV now adds twice as much vibrato, so halve the incoming
+voltage to match an older modulation amount. The selected **Vibrato CC**
+starts at full scale and resets to full when reassigned. Its other functions still apply
 if you select a CC already in use. Choose Off for knob and CV control alone.
 
 ## Playing with CV

@@ -58,7 +58,8 @@ struct Host {
         assert(!std::strcmp(a->parameters[26].name, "Attack") && a->parameters[26].max == 2000);
         assert(std::equal(bow.params, bow.params + bow.numParams, std::begin(bowParams), std::end(bowParams)));
         const char *names[] = {"Vibrato Delay", "Vibrato Fade", "Vibrato Depth", "Vibrato CC", "Vibrato CV"};
-        const int limits[] = {2000, 2000, 100, 119, 64};
+        const int limits[] = {2000, 2000, 200, 119, 64};
+        assert(a->parameters[23].unit == kNT_unitHasStrings);
         for (int i = 0; i < 5; ++i) {
             const auto &control = a->parameters[21 + i];
             assert(!std::strcmp(control.name, names[i]) && control.min == 0 && control.max == limits[i]);
@@ -416,12 +417,12 @@ void checkVibrato() {
         h.on(key);
         return h.render(RATE);
     };
-    const auto straight = note(0, 0, 0), full = note(105, 230, 100);
+    const auto straight = note(0, 0, 0), normal = note(105, 230, 100), full = note(105, 230, 200);
     const auto instant = note(0, 0, 100), late = note(500, 0, 100);
-    assert(instant != straight && full != straight && note(105, 0, 100) != full);
+    assert(instant != straight && full != normal && normal != straight && note(105, 0, 100) != normal);
     assert(std::equal(straight.begin(), straight.begin() + RATE / 10, full.begin()));
     assert(std::equal(straight.begin(), straight.begin() + RATE / 2, late.begin()));
-    assert(late != straight && note(0, 0, 100, 43) == note(0, 0, 0, 43));
+    assert(late != straight && note(0, 0, 200, 43) == note(0, 0, 0, 43));
 
     Host remap;
     remap.cc(1, 0);
@@ -429,7 +430,7 @@ void checkVibrato() {
     remap.cc(1, 0);
     remap.event(0xb1, 16, 0);
     remap.on(50);
-    assert(remap.render(RATE) == full);
+    assert(remap.render(RATE) == normal);
     Host assigned, off;
     assigned.set(24, 16);
     assigned.cc(16, 0);
@@ -439,7 +440,7 @@ void checkVibrato() {
     off.cc(0, 0);
     off.cc(1, 0);
     off.on(50);
-    assert(off.render(RATE) == full);
+    assert(off.render(RATE) == normal);
 
     auto modulated = [](int depth, float volts, int wheel = 127) {
         Host h;
@@ -449,9 +450,12 @@ void checkVibrato() {
         h.on(50);
         return h.render(RATE, 32, volts);
     };
-    assert(modulated(0, 5) == full && modulated(100, -5) == straight);
-    assert(modulated(100, 2.5f, 0) == note(105, 230, 50));
-    assert(modulated(100, NAN) == full && modulated(0, INFINITY) == straight);
+    assert(modulated(0, 5) == full && modulated(200, -5) == straight);
+    assert(modulated(100, 2.5f) == full && modulated(100, -2.5f) == straight);
+    assert(modulated(200, 2.5f, 0) == normal);
+    assert(modulated(200, 0, 63) == modulated(100, 0, 126));
+    assert(modulated(200, 5) == full && modulated(0, -5) == straight);
+    assert(modulated(200, NAN) == full && modulated(0, INFINITY) == straight);
 
     // Delay restarts at each 350 ms turn. A held gate must get past 2 s.
     Host timed, noVib, held, reference;
@@ -663,7 +667,7 @@ void checkPlayback() {
         assert(outputs[18 * frames + i] == outputs[19 * frames + i]);
 }
 
-void checkBody() {
+void checkParameterDisplay() {
     Host ui;
     auto display = [&](int index, int value, const char *expected) {
         char buffer[kNT_parameterStringSize]{};
@@ -671,11 +675,18 @@ void checkBody() {
         assert(n == int(std::strlen(expected)) && std::strcmp(buffer, expected) == 0);
     };
     display(24, 0, "Off");
+    display(23, 0, "0%");
+    display(23, 100, "50%");
+    display(23, 199, "99.5%");
+    display(23, 200, "100%");
     display(7, 0, "0%");
     display(7, 100, "12.5%");
     display(7, 400, "50%");
     display(7, 799, "99.9%");
     display(7, 800, "100%");
+}
+
+void checkBody() {
     // At moderate levels only the resonator contribution scales with the mix.
     auto g2 = [](int mix) {
         Host host;
@@ -902,6 +913,7 @@ int main() {
     checkAttack();
     checkBodyOutput();
     checkPlayback();
+    checkParameterDisplay();
     checkBody();
     if (RATE == 48000)
         demo();

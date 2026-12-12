@@ -71,7 +71,7 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"Stroke Type", 0, 1, 0, kNT_unitEnum, 0, strokeTypes},
                                         {"Vibrato Delay", 0, 2000, 105, kNT_unitMs, 0, nullptr},
                                         {"Vibrato Fade", 0, 2000, 230, kNT_unitMs, 0, nullptr},
-                                        {"Vibrato Depth", 0, 100, 100, kNT_unitPercent, 0, nullptr},
+                                        {"Vibrato Depth", 0, 200, 100, kNT_unitHasStrings, 0, nullptr},
                                         {"Vibrato CC", 0, 119, 1, kNT_unitHasStrings, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Vibrato CV", 0, 0)
                                         {"Attack", 0, 2000, 0, kNT_unitMs, 0, nullptr}
@@ -363,7 +363,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         float v = player && std::isfinite(player[i]) ? player[i] : 0;
         float amount = bound(depth + .2f * v, 0, 1);
         const float mod = vibratoCV && std::isfinite(vibratoCV[i]) ? vibratoCV[i] : 0;
-        const float vibrato = bound(vibratoBase + .2f * mod, 0, 1);
+        const float vibrato = bound(vibratoBase + .4f * mod, 0, 2);
         p.clock += ratio;
         for (int j = 0; j < 2 && p.clock >= 1; j++) {
             p.old = p.next;
@@ -390,8 +390,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         outB[i] = (a->v[ModeB] ? 0 : outB[i]) + right;
     }
 }
-// Keep the old preset resolution and gain per step. Eight steps now display
-// as one percent, rounded to tenths so adjacent positions remain distinct.
+// Preserve the gain of stored values and display each extended range as 0–100%.
 int parameterString(_NT_algorithm *, int index, int value, char *out) {
     if (index == VibratoCC && value == 0) {
         out[0] = 'O';
@@ -400,9 +399,10 @@ int parameterString(_NT_algorithm *, int index, int value, char *out) {
         out[3] = 0;
         return 3;
     }
-    if (index != BodyMix || value < 0 || value > parameters[BodyMix].max)
+    if ((index != BodyMix && index != VibratoDepth) || value < 0 || value > parameters[index].max)
         return 0;
-    const int tenths = (value * 10 + 4) / 8;
+    const int maximum = parameters[index].max;
+    const int tenths = (value * 1000 + maximum / 2) / maximum;
     int n = 0;
     if (tenths >= 1000)
         out[n++] = '1';
