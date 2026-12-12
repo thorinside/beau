@@ -60,7 +60,7 @@ one 48 kHz clock and interpolation phase. Stereo uses the same two stems
 for its centre and a weighted sum of the four mode responses for its side.
 Width scales the side within the remaining headroom on both channels.
 
-Cello Body (index 7) retains the original raw gain steps for preset
+Body (index 7) retains the original raw gain steps for preset
 compatibility. Raw 0–800 displays as 0–100% via `parameterString`.
 Raw 400 is 50% and keeps the old maximum gain. The limiter knee stays
 at 4 V through the new upper half. Body Q (index 9) defaults to
@@ -86,7 +86,7 @@ SRAM and 32,768 bytes of DRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
 The vibrato replay exercises a zero delay, 90 ms fade, CC16 and depth
-CV at maximum Cello Body. The attack replay uses a 500 ms pressure ramp.
+CV with Body at 100%. The attack replay uses a 500 ms pressure ramp.
 The range replay drives Pitch from −4 V to +2 V and then beyond the
 upper limit to +7 V.
 The ARM and desktop sine functions round differently on these phrases.
@@ -106,7 +106,7 @@ Stroke 396 ms, Level 61%, tuning 100%, 99 Hz mode 140% and other modes 100%.
 
 To compare against `0b7bbb9`, build `make .build/native` from `nt/` in both
 checkouts and run `.build/native wet > .build/wet.f32` from each `nt/`.
-`cmp` both `.build/native.f32` (dry) and `.build/wet.f32` (100% Cello Body).
+`cmp` both `.build/native.f32` (dry) and `.build/wet.f32` (Body at its original maximum).
 Both comparisons matched byte for byte against a fresh prototype build.
 
 ARM inspection passed: ELF32 ARM relocatable, exported `pluginEntry`, no

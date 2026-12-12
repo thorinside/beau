@@ -85,14 +85,14 @@ next rise. Set Gate to None to resume MIDI note control.
 ## Routing and stereo width
 
 On **Routing**, try **Output A** on Output 7 (bus 19, left) and
-**Output B** on Output 8 (bus 20, right). Turn up **Cello Body**.
+**Output B** on Output 8 (bus 20, right). Turn up **Body**.
 In **Separate**, A carries the dry string and B carries only the
-resonator, including its release tail. At 0% Cello Body, B is silent.
+resonator, including its release tail. With **Body** at 0%, B is silent.
 
 In **Stereo**, the dry string stays centred. **Separation** spreads the
 99 and 181 Hz modes toward A and the 157 and 211 Hz modes toward B.
 At 0% both channels are identical. At 100% the body is widest. Turn up
-Cello Body to hear the width. Mode and width changes fade over up to
+**Body** to hear the width. Mode and width changes fade over up to
 5.3 ms. Level and MIDI expression affect both signals.
 
 With B set to **None** or the same bus as A, either mode sends the
@@ -119,17 +119,17 @@ It can ring briefly after release; MIDI Stop clears the tail immediately.
 
 | Control | Range | Default | What it does |
 | --- | --- | --- | --- |
-| Cello Body | 0–100% | 0% | Sets the resonator level before routing. 0% bypasses it. 50% is the previous maximum. 100% doubles that contribution before peak protection. |
+| Body | 0–100% | 0% | Sets the resonator level before routing. 0% bypasses it. 50% is the previous maximum. 100% doubles that contribution before peak protection. |
 | Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
 | Body Q | 50–150% | 50% | Lower for broader, shorter ringing. Raise for narrower, longer ringing. Saved Q values still apply. |
 | 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
 
 To hear the low mode, hold G2 (MIDI 43) with Body Tuning at 100% and
-Body Q at 50%. Sweep Cello Body from 0% to 100%. Above 12.5%, BEAU
+Body Q at 50%. Sweep **Body** from 0% to 100%. Above 12.5%, BEAU
 softens loud peaks as they approach ±5 V. At 50% and above this starts
 at ±4 V. Existing presets keep their gain and show the rescaled value.
 
-Cello Body ramps by 12.5 percentage points in about 5.3 ms (42.7 ms for
+**Body** ramps by 12.5 percentage points in about 5.3 ms (42.7 ms for
 the full range). Mode levels ramp over at most
 32 ms, and tuning and Q crossfade over about 43 ms. Rapid tuning and Q
 edits use the latest setting on the next fade. For the original voicing,

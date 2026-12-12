@@ -50,6 +50,7 @@ struct Host {
         constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100,
                                         0, 0, 0, 33, 0, 0, 0, 105, 230, 100, 1, 0, 0};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
+        assert(std::strcmp(a->parameters[7].name, "Body") == 0);
         assert(a->parameters[7].unit == kNT_unitHasStrings && a->parameters[7].max == 800);
         assert(a->parameterPages->numPages == 3);
         const auto &bow = a->parameterPages->pages[0];

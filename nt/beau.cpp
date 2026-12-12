@@ -56,7 +56,7 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
                                         NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output A", 1, 13)
-                                        {"Cello Body", 0, 800, 0, kNT_unitHasStrings, 0, nullptr},
+                                        {"Body", 0, 800, 0, kNT_unitHasStrings, 0, nullptr},
                                         {"Body Tuning", 75, 125, 100, kNT_unitPercent, 0, nullptr},
                                         {"Body Q", 50, 150, 50, kNT_unitPercent, 0, nullptr},
                                         {"99 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
