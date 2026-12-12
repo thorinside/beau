@@ -1,3 +1,4 @@
+#include "coupled.hpp"
 #include "player.hpp"
 #include <iostream>
 #include <string_view>
@@ -11,9 +12,10 @@ struct Event {
     int join;
 };
 
+template <class Bridge>
 void render(const std::vector<Event> &events, bool feedback) {
     String string;
-    Body body;
+    Bridge body;
     int sign = 1;
     std::vector<float> audio;
     bool joined = false;
@@ -108,8 +110,9 @@ void render(const std::vector<Event> &events, bool feedback) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc > 2 || (argc == 2 && std::string_view(argv[1]) != "--feedback")) {
-        std::cerr << "usage: cello [--feedback] < score > audio.f32\n";
+    std::string_view option = argc > 1 ? argv[1] : "";
+    if (argc > 2 || (argc == 2 && option != "--feedback" && option != "--v3")) {
+        std::cerr << "usage: cello [--feedback|--v3] < score > audio.f32\n";
         return 2;
     }
     std::vector<Event> events;
@@ -125,5 +128,8 @@ int main(int argc, char **argv) {
     }
     if (events.empty() || !std::cin.eof() || events.back().join)
         throw std::runtime_error("incomplete score");
-    render(events, argc == 2);
+    if (option == "--v3")
+        render<CoupledBody>(events, false);
+    else
+        render<Body>(events, option == "--feedback");
 }

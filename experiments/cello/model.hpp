@@ -93,7 +93,7 @@ struct Body {
         for (auto &m : modes)
             admittance += m.g;
     }
-    double step(double incident, double z) {
+    double step(double incident, double z, double = 0, double = 0) {
         // v_bridge = past + admittance*force = 2*incident - force/z.
         double force = z * (2 * incident - past) / (1 + z * admittance);
         reflected = incident - force / z;
@@ -162,7 +162,8 @@ struct String {
         seed ^= seed << 5;
         return seed * (2. / 4294967296.) - 1.;
     }
-    double step(Body &body, double period, double beta, double speed, double load, double damp) {
+    template <class Bridge>
+    double step(Bridge &body, double period, double beta, double speed, double load, double damp) {
         double zr = 1.8 * z / .55, ratio = 5.2;
         // Roughness perturbs contact controls only, never the output.
         double hair = rough.loss(noise(), 8);
@@ -170,7 +171,7 @@ struct String {
         load *= 1 + .13 * hair + 1.4 * drift.loss(noise(), 1500);
         // Round-trip times in samples, with DC group delays removed.
         double half = .5 * beta * period, far = (1 - beta) * period;
-        double sound = body.step(out.read(half), z);
+        double sound = body.step(out.read(half), z, period, damp);
         double b = .998 * high.loss(back.read(half - 2), 2);
         back.send(body.reflected);
         double n = finger.read(far - 4 * 8 - 4);

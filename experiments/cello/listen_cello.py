@@ -48,12 +48,17 @@ def scores():
     return {NEW: melody, LONG: tones, REV: turns}
 
 
-def render_once(name, events, feedback=False):
+def render_once(name, events, feedback=False, *, v3=False):
     score = ''.join(' '.join(map(str, e))+'\n' for e in events).encode()
     i = np.arange(-128, 129)
     kernel = np.sinc(i*2*20000/(4*RATE))*np.kaiser(len(i), 10)
     kernel /= kernel.sum()
-    command = ['.build/cello'] + (['--feedback'] if feedback else [])
+    require(not (feedback and v3), 'v3 comparison requires open-loop controls')
+    command = ['.build/cello']
+    if feedback:
+        command.append('--feedback')
+    if v3:
+        command.append('--v3')
     start = perf_counter()
     result = subprocess.run(command, input=score, capture_output=True)
     require(result.returncode == 0, result.stderr.decode())
