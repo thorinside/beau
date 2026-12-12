@@ -16,7 +16,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     f->calculateRequirements(req, nullptr);
     alignas(8) static uint8_t memory[8192];
     static float buses[64 * 64];
-    int16_t v[18];
+    int16_t v[21];
     if (!req.sram || req.sram > sizeof memory || req.numParameters != sizeof(v) / sizeof(*v))
         return 0;
     auto a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
@@ -26,13 +26,18 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     v[1] = 350;
     v[4] = v[6] = 1;
     v[7] = profile ? 400 : 0;
-    if (profile >= 3) {
+    if (profile == 3 || profile == 4) {
         v[14] = 20;
         v[15] = 1;
     }
     if (profile == 4)
         v[16] = 1;
-    const int outputBus = (profile >= 3 ? v[14] : v[5]) - 1;
+    if (profile >= 5) {
+        v[18] = 2;
+        v[19] = 64;
+        v[20] = profile == 6;
+    }
+    const int outputBus = (v[14] ? v[14] : v[5]) - 1;
     f->midiMessage(a, 0x90, 50, 105);
     for (unsigned b = 0; b < blocks; b++) {
         if (profile == 4 && b % 100 == 50) {
@@ -56,8 +61,11 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
             f->midiMessage(a, 0x80, 57, 0);
         if (b == 600)
             f->midiRealtime(a, 0xfc);
-        for (int j = 0; j < 64; j++)
+        for (int j = 0; j < 64; j++) {
             buses[j] = b < 75 ? -2.5f : 0;
+            buses[64 + j] = b < 180 ? 0.f : .25f;
+            buses[63 * 64 + j] = (b >= 4 && b < 400) || b >= 500 ? 5.f : 0.f;
+        }
         f->step(a, buses, 16);
         for (int j = 0; j < 64; j++)
             output[64 * b + j] = buses[outputBus * 64 + j];
@@ -74,6 +82,8 @@ int main(int argc, char **argv) {
         case 'b': profile = 3; break;
         case 's': profile = 2; break;
         case 'i': profile = 4; break;
+        case 't': profile = 5; break;
+        case 'g': profile = 6; break;
         default: profile = 1; break;
         }
     }

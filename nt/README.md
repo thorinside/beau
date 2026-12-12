@@ -16,13 +16,36 @@ clear notes, pedals and expression immediately.
 | --- | --- | --- |
 | Player | 100% | Hand response from off to full. CC2 scales this setting from zero to unity. |
 | Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
-| Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. |
+| Gate Mode | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
+| Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. Greyed out in Gate mode. |
+| Pitch | None | 1 V/oct input, bus 1–64. 0 V is MIDI 48 (130.81 Hz). |
+| Gate | None | Gate input, bus 1–64. A rising edge starts a note and a falling edge releases it. |
 | Level | 80% | Scales this voice's contribution. |
 | MIDI channel | 1 | 1–16 |
 | Playback mode | Separate | Separate sends string to A and resonator to B. Stereo centres the string and spreads the body modes. |
 | Separation | 33% | Stereo width, 0–100%. Greyed out in Separate, with the last value retained. |
 | Output A | 13 | First bus, 1–64, with its own Add or Replace mode. |
 | Output B | None | Optional second bus, 1–64, with its own Add or Replace mode. |
+
+## Playing with CV
+
+On **Bow**, assign **Pitch** and **Gate** to your sequencer's buses.
+For example, patch pitch into Input 1 and gate into Input 2. Choose
+**Gate Mode → Stroke** and set Stroke to 500 ms to hear a reversal every
+half second while the gate is high. Choose **Gate** for one continuous
+bow, even beyond five seconds. Both modes release on gate low and
+retain the Stroke setting. These modes also apply to held MIDI notes.
+
+Pitch tracks continuously, including fractional semitones. Try 0 V for
+MIDI 48, +1 V for MIDI 60 (261.63 Hz), or −5/12 V for MIDI 43 (98 Hz).
+Pitches fold by octaves into the cello register. With Pitch alone, MIDI
+triggers the bow and CV supplies pitch. With Gate alone, the note is
+MIDI 48. CV gates use velocity 100.
+
+Gate opens at 1 V and closes at 0.5 V. A patched Gate takes over from
+MIDI notes and sustain. MIDI expression, pitch bend and panic still work.
+After panic or a live gate bus change, let the gate go low before the
+next rise. Set Gate to None to resume MIDI note control.
 
 ## Routing and stereo width
 
@@ -48,7 +71,7 @@ peaks can differ when you sum two outputs externally.
 CC1 sets vibrato depth (0–full, initially full). CC11 sets expression
 (silent to full, initially full). CC71 moves the contact toward the
 fingerboard as it rises. CC74 increases pressure. Both start at 64.
-CC64 is sustain. Crossing 64 upwards on CC68 requests a reversal.
+CC64 is sustain. In Stroke mode, crossing 64 upwards on CC68 requests a reversal.
 Return it below 64 before the next request. Player CV changes how much the
 player adjusts bow speed and pressure over the stroke. It is not direct
 pressure CV; use CC74 for base bow pressure. For a repeated D3 figure try

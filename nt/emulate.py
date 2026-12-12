@@ -42,20 +42,30 @@ def run(blocks,profile,count=False):
 
 
 previous=[]
-for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image']):
+for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed', 'gate']):
     actual=run(620,profile)
     args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))
     assert len(actual)==len(expected)==620*64
-    start = 8 if name == 'sweep' else 1
+    start = {'sweep': 8, 'timed': 5, 'gate': 5}.get(name, 1)
     print(name,'M7 instructions/frame (automated or steady callback)',
           (run(start+1,profile,True)-run(start,profile,True))/64)
-    assert actual.tobytes() == expected.tobytes()
+    if name == 'timed':
+        # The 350 ms CV phrase exposes a host/newlib sinf rounding difference.
+        # Bound both individual peaks and total error relative to the reference.
+        error = [a - b for a, b in zip(actual, expected)]
+        residual = sum(e * e for e in error) / sum(b * b for b in expected)
+        assert max(map(abs, error)) < .0002 and residual < 10 ** (-85 / 10)
+        print('Timed CV peak error (V)', max(map(abs, error)), 'relative power', residual)
+    else:
+        assert actual.tobytes() == expected.tobytes()
     assert all(math.isfinite(x) and abs(x)<=5 for x in actual)
     assert not any(actual[600*64:])
+    if name in ('timed', 'gate'):
+        assert not any(actual[:4*64]) and any(actual[500*64:600*64])
     if name == 'body':
         dry, wet = previous[:2]
         assert max(abs(a + b - c) for a, b, c in zip(dry, actual, wet)) < 1e-5
     assert all(actual != variant for variant in previous)
     previous.append(actual)
-    print('Matched', len(actual), 'samples exactly; peak V', max(map(abs,actual)))
+    print('Verified', len(actual), 'samples; peak V', max(map(abs,actual)))

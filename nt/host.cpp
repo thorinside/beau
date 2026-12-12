@@ -14,19 +14,22 @@
 #define RATE 48000
 #endif
 const _NT_globals NT_globals = {RATE, 128, nullptr, 0, 0, 0};
-static bool separationGray;
+static bool separationGray, strokeGray;
 int32_t NT_algorithmIndex(const _NT_algorithm *) { return 3; }
 uint32_t NT_parameterOffset() { return 1; }
 void NT_setParameterGrayedOut(uint32_t slot, uint32_t parameter, bool gray) {
-    assert(slot == 3 && parameter == 18);
-    separationGray = gray;
+    assert(slot == 3 && (parameter == 18 || parameter == 2));
+    if (parameter == 18)
+        separationGray = gray;
+    else
+        strokeGray = gray;
 }
 using Audio = std::vector<float>;
 struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[18]{};
+    int16_t v[21]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -41,10 +44,21 @@ struct Host {
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
-        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100, 0, 0, 0, 33};
+        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100,
+                                        0, 0, 0, 33, 0, 0, 0};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
         assert(a->parameters[7].max == 400);
         assert(a->parameterPages->numPages == 3);
+        const auto &bow = a->parameterPages->pages[0];
+        constexpr uint8_t bowParams[] = {0, 20, 1, 2, 18, 19};
+        assert(std::equal(bow.params, bow.params + bow.numParams, std::begin(bowParams), std::end(bowParams)));
+        for (int i : {18, 19}) {
+            const auto &input = a->parameters[i];
+            assert(input.unit == kNT_unitCvInput && input.min == 0 && input.max == 64);
+        }
+        assert(a->parameters[20].unit == kNT_unitEnum);
+        assert(std::strcmp(a->parameters[20].enumStrings[0], "Stroke") == 0);
+        assert(std::strcmp(a->parameters[20].enumStrings[1], "Gate") == 0);
         const auto &routing = a->parameterPages->pages[1];
         constexpr uint8_t routes[] = {3, 4, 16, 17, 5, 6, 14, 15};
         assert(std::equal(routing.params, routing.params + routing.numParams, std::begin(routes), std::end(routes)));
@@ -99,23 +113,27 @@ float peak(const Audio &x) {
     return p;
 }
 float pitch(const Audio &x) {
-    float best = -1;
-    int pos = 0;
-    for (int lag = RATE / 300; lag < RATE / 85; lag++) {
+    constexpr int first = RATE / 300, last = RATE / 85;
+    std::array<double, last + 1> correlation{};
+    for (int lag = first; lag <= last; lag++) {
         double xy = 0, xx = 0;
         for (int i = int(x.size()) - RATE / 10; i < int(x.size()); i++) {
             float a = x[i], b = x[i - lag];
             xy += a * b;
             xx += a * a + b * b;
         }
-        float c = 2 * xy / xx;
-        if (c > best) {
-            pos = lag;
-            best = c;
-        }
+        correlation[lag] = 2 * xy / xx;
     }
-    assert(best > .8f);
-    return float(RATE) / pos;
+    const double best = *std::max_element(correlation.begin() + first, correlation.end());
+    assert(best > .8);
+    // A multiple can land closer to an integer sample than the fundamental.
+    // Prefer the first local peak within 0.2 percentage points of the best.
+    for (int lag = first + 1; lag < last; ++lag) {
+        const double c = correlation[lag];
+        if (c >= best - .002 && c >= correlation[lag - 1] && c > correlation[lag + 1])
+            return float(RATE) / lag;
+    }
+    std::abort();
 }
 void check() {
     Host h;
@@ -222,6 +240,99 @@ void check() {
         assert(a.render(RATE) != b.render(RATE));
     }
     puts("API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed");
+}
+
+// Drive the first and last buses, with a nonzero offset into the gate block.
+Audio bowCV(Host &h, int frames, float volts, float gate, int block = 64, int delay = 0) {
+    Audio out;
+    for (int i = 0; i < frames; i += block) {
+        float buses[64 * 128]{};
+        const int n = std::min(block, frames - i);
+        assert(n % 4 == 0);
+        for (int j = 0; j < n; ++j) {
+            buses[j] = volts;
+            buses[63 * n + j] = i + j < delay ? 0 : gate;
+        }
+        h.f->step(h.a, buses, n / 4);
+        for (int j = 0; j < n; ++j) {
+            float y = buses[12 * n + j];
+            assert(std::isfinite(y) && std::abs(y) <= 5);
+            out.push_back(y);
+        }
+    }
+    return out;
+}
+
+void checkBowCV() {
+    Host timed, midi;
+    timed.set(18, 1);
+    timed.set(19, 64);
+    timed.set(1, 350);
+    midi.set(1, 350);
+    midi.on(48, 100);
+    // Holding a gate in Stroke mode should reproduce the MIDI bow reversals.
+    assert(bowCV(timed, RATE, 0, 5, 32) == midi.render(RATE, 128));
+    assert(!strokeGray);
+    assert(std::abs(pitch(bowCV(timed, RATE, 1, .75f)) - 261.63f) < 3);
+    timed.cc(64, 127);
+    timed.on(50);
+    bowCV(timed, 8192, 1, 0);
+    assert(!peak(bowCV(timed, 4096, 0, .75f)));
+    assert(peak(bowCV(timed, 4096, 0, 1.1f)) > .01f);
+    // Rerouting while high must release the old bow and require a fresh rise.
+    timed.set(19, 1);
+    bowCV(timed, 8192, 5, 5);
+    assert(!peak(bowCV(timed, 1024, 5, 5)));
+    bowCV(timed, 64, 0, 0);
+    assert(peak(bowCV(timed, 4096, 1, 0)) > .01f);
+    bowCV(timed, 512, 0, 0);
+    assert(peak(bowCV(timed, 8192, 1, 0)) > .01f);
+    timed.set(19, 0);
+    bowCV(timed, 8192, 0, 0);
+    assert(!peak(bowCV(timed, 1024, 0, 0)));
+    timed.on(50);
+    assert(std::abs(pitch(bowCV(timed, RATE, 0, 0)) - 130.81f) < 2);
+
+    Host gateOnly;
+    gateOnly.set(19, 64);
+    gateOnly.set(20, 1);
+    assert(std::abs(pitch(bowCV(gateOnly, RATE, 1, 5)) - 130.81f) < 2);
+    gateOnly.set(20, 0);
+    assert(peak(bowCV(gateOnly, 8192, 1, 5)) > .01f);
+
+    Host shortSetting, longSetting;
+    for (auto *h : {&shortSetting, &longSetting}) {
+        h->set(18, 1);
+        h->set(19, 64);
+        h->set(20, 1);
+        assert(strokeGray);
+    }
+    shortSetting.set(1, 350);
+    longSetting.set(1, 5000);
+    const auto held = bowCV(shortSetting, 6 * RATE, 0, 5, 32, 37);
+    assert(held == bowCV(longSetting, 6 * RATE, 0, 5, 128, 37));
+    assert(std::all_of(held.begin(), held.begin() + 37, [](float y) { return y == 0; }));
+    assert(std::abs(pitch(held) - 130.81f) < 2);
+    // The voice must sustain through the 350 ms and 5 s timer boundaries.
+    for (int ms : {350, 5000}) {
+        const int start = RATE * ms / 1000;
+        assert(peak(Audio(held.begin() + start, held.begin() + start + RATE / 100)) > .01f);
+    }
+    assert(std::abs(pitch(bowCV(shortSetting, RATE, 2.f / 12, 5)) - 146.83f) < 2);
+    for (float v : {NAN, INFINITY, -1000.f, 1000.f})
+        bowCV(shortSetting, 2048, v, 5);
+    bowCV(shortSetting, 8192, 0, NAN);
+    assert(!peak(bowCV(shortSetting, 512, 0, 0)));
+    for (int panic : {120, 123, 252, 255}) {
+        assert(peak(bowCV(shortSetting, 4096, 0, 5)) > .01f);
+        if (panic < 128) shortSetting.cc(panic, 0);
+        else shortSetting.f->midiRealtime(shortSetting.a, panic);
+        assert(!peak(bowCV(shortSetting, 4096, 0, 5)));
+        bowCV(shortSetting, 64, 0, 0);
+    }
+    shortSetting.set(20, 0);
+    assert(!strokeGray && shortSetting.v[1] == 350);
+    puts("CV pitch, timed and held bows, hysteresis, release and panic passed");
 }
 
 void checkBodyOutput() {
@@ -584,6 +695,7 @@ void demo() {
 
 int main() {
     check();
+    checkBowCV();
     checkBodyOutput();
     checkPlayback();
     checkBody();

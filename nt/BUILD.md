@@ -15,11 +15,19 @@ The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-Playback mode and Separation append plug-in indices 16 and 17. Output A
+Pitch, Gate and Gate Mode append plug-in indices 18–20. The two CV buses
+default to None and Gate Mode defaults to Stroke. The gate detector runs
+at the host rate. Pitch tracks at the voice's 3 kHz control rate. For an
+open-ended bow the 4 s reference envelope holds at its midpoint while the
+string, hand and vibrato continue. Gate release uses the voice fade.
+Tests cover both extreme Stroke times during a six-second hold, timed
+reversals, pitch tracking, hysteresis, bus changes and panic while high.
+
+Playback mode and Separation use plug-in indices 16 and 17. Output A
 and B retain the original Output and Body Output indices 5 and 14, with
 their modes at 6 and 15. The default Separate mode preserves existing
 two-bus presets. The NT UI uses `NT_algorithmIndex`, `NT_parameterOffset`
-and `NT_setParameterGrayedOut` for the Separation control.
+and `NT_setParameterGrayedOut` for the Separation and Stroke controls.
 
 With Output B at None, 60
 renders matched `7513839` byte for byte across MIDI 43/50/54/60, mixes
@@ -46,8 +54,15 @@ independent Add/Replace modes, recombination, tails and panic. Playback
 checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
-samples each in dry, 400%, automated 400%, body-only and automated stereo
-setups. The ARM instance requests 5,592 bytes of SRAM.
+samples each in dry, 400%, automated 400%, body-only, automated stereo
+and gate-duration CV setups. The ARM instance requests 5,600 bytes of SRAM.
+
+The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
+The ARM and desktop sine functions round differently on this phrase.
+Substituting the desktop `sinf` in the emulator produced an exact match.
+With the original libraries, peak error was 0.146 mV and relative error
+was −89.34 dB. Only this case has a numerical tolerance (peak below
+0.2 mV and relative error below −85 dB).
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

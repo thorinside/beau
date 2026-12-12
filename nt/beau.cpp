@@ -44,9 +44,11 @@ constexpr Model model = {
 };
 enum Param {
     Player, Stroke, Level, Channel, CV, OutputA, ModeA, BodyMix,
-    BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation, Count
+    BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation,
+    PitchInput, GateInput, GateMode, Count
 };
 constexpr const char *playbackNames[] = {"Separate", "Stereo"};
+constexpr const char *gateModes[] = {"Stroke", "Gate"};
 constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
                                         {"Level", 0, 100, 80, kNT_unitPercent, 0, nullptr},
@@ -62,10 +64,13 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"211 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output B", 0, 0)
                                         {"Playback mode", 0, 1, 0, kNT_unitEnum, 0, playbackNames},
-                                        {"Separation", 0, 100, 33, kNT_unitPercent, 0, nullptr}
+                                        {"Separation", 0, 100, 33, kNT_unitPercent, 0, nullptr},
+                                        NT_PARAMETER_CV_INPUT("Pitch", 0, 0)
+                                        NT_PARAMETER_CV_INPUT("Gate", 0, 0)
+                                        {"Gate Mode", 0, 1, 0, kNT_unitEnum, 0, gateModes}
 };
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
-constexpr uint8_t performance[] = {Player, Stroke, Level};
+constexpr uint8_t performance[] = {Player, GateMode, Stroke, Level, PitchInput, GateInput};
 constexpr uint8_t route[] = {Channel, CV, Playback, Separation, OutputA, ModeA, OutputB, ModeB};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
@@ -101,7 +106,19 @@ struct Keys {
     }
 };
 
+// Keep fractional semitones for CV while folding octaves as for MIDI.
+float noteHz(float note) {
+    const int key = int(note + .5f);
+    if (key < 43)
+        note += 12 * ((54 - key) / 12);
+    if (key > 60)
+        note -= 12 * ((key - 49) / 12);
+    return 440 * std::exp(((note - 69) / 12.f) * 0.6931471805599453f);
+}
+
 struct Performance {
+    static constexpr float heldEnvelope = 4.f;
+    static constexpr int sustainFrame = int(fs * heldEnvelope / 2);
     Voice voice;
     CelloBody bodyColor;
     Keys keys;
@@ -109,11 +126,20 @@ struct Performance {
     int current = -1;
     float gain = 0, player = 1, expression = 1, bend = 0, vibrato = 1, point = 0, pressure = 0;
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
-    float base = 0, velocity = 0, clock = 0;
+    float base = 0, lastNote = -1, velocity = 0, clock = 0;
     CelloBody::Sample old{}, next{};
     float stereo = -1.f, width = 0; // Initialize from the preset on the first block.
-    bool turn = false;
+    bool turn = false, gateHigh = false;
     int duration = 0;
+    void gate(float volts) {
+        if (!gateHigh && volts >= 1.f) {
+            gateHigh = true;
+            keys.note(48, 100);
+        } else if (gateHigh && volts <= .5f) {
+            gateHigh = false;
+            keys.note(48, 0);
+        }
+    }
     void cc(int which, int value) {
         float unit = value / 127.f;
         switch (which) {
@@ -147,12 +173,6 @@ struct Performance {
     void begin(int ms, bool joined) {
         if (!joined) {
             current = keys.wanted;
-            int k = current;
-            if (k < 43)
-                k += 12 * ((54 - k) / 12);
-            if (k > 60)
-                k -= 12 * ((k - 49) / 12);
-            base = 440 * std::exp(((k - 69) / 12.f) * 0.6931471805599453f);
             velocity = keys.velocity[current] / 127.f;
             smoothedBend = bend;
         }
@@ -161,10 +181,10 @@ struct Performance {
         voice.start(joined);
         turn = keys.change = false;
         duration = 48 * ms;
-        c.seconds = duration / fs;
+        c.seconds = duration ? duration / fs : heldEnvelope;
         c.join = true;
     }
-    float tick(int ms, float cv, float level) {
+    float tick(int ms, float cv, float level, bool trackPitch, float volts) {
         bool fading = keys.wanted < 0 || keys.change;
         if (current >= 0 && fading) {
             gain = bound(gain - (keys.wanted < 0 ? 1.f / 1920 : 1.f / 288), 0, 1);
@@ -178,14 +198,33 @@ struct Performance {
                 return 0;
             begin(ms, false);
             smoothedPlayer = cv;
-        } else if (!fading && (turn || voice.frame >= duration))
+        } else if (!fading && ms && (turn || voice.frame >= duration))
             begin(ms, true);
+        // With no scheduled turn, hold the middle of the bow envelope. The
+        // string, hand and vibrato keep advancing until the actual falling edge.
+        if (!ms) {
+            turn = false;
+            duration = 0;
+            c.seconds = heldEnvelope;
+            if (voice.frame >= sustainFrame + 16) {
+                // Repeat one 16-sample control interval and keep the hand's
+                // 150-tick observation cadence bounded for arbitrarily long gates.
+                voice.frame = sustainFrame;
+                if (voice.hand.tick >= 300)
+                    voice.hand.tick = 150 + voice.hand.tick % 150;
+            }
+        }
         if (keys.wanted >= 0 && !keys.change)
             gain = bound(gain + 1.f / 240, 0, 1);
         smoothedPlayer += (cv - smoothedPlayer) * .004f;
         smoothedLevel += (level * expression - smoothedLevel) * .004f;
         smoothedBend += (bend - smoothedBend) * .006f;
         if (!(voice.frame & 15)) {
+            const float note = trackPitch ? 48 + 12 * bound(volts, -4, 6) : current;
+            if (keys.wanted >= 0 && !keys.change && note != lastNote) {
+                lastNote = note;
+                base = noteHz(note);
+            }
             c.hz = base * std::exp((smoothedBend / 12.f) * 0.6931471805599453f);
             c.level = .51f + .45f * velocity;
             c.beta =
@@ -201,8 +240,14 @@ struct Performance {
 };
 struct Instrument : _NT_algorithm {
     Performance p;
+    int gateBus = -1;
 };
-void panic(_NT_algorithm *a) { new (&static_cast<Instrument *>(a)->p) Performance{}; }
+bool validBus(int bus) { return bus > 0 && bus <= kNT_lastBus; }
+void panic(_NT_algorithm *a) {
+    auto &p = static_cast<Instrument *>(a)->p;
+    new (&p) Performance{};
+    p.gateHigh = validBus(a->v[GateInput]);
+}
 void realtime(_NT_algorithm *a, uint8_t b) {
     if (b == 0xfc || b == 0xff)
         panic(a);
@@ -215,6 +260,10 @@ void midi(_NT_algorithm *a, uint8_t status, uint8_t key, uint8_t value) {
     if ((status & 15) + 1 != a->v[Channel] || key >= 128 || value >= 128)
         return;
     auto &p = static_cast<Instrument *>(a)->p;
+    // A patched gate owns the single bow. Expression and panic still work.
+    if (validBus(a->v[GateInput]) &&
+        ((status & 0xf0) == 0x80 || (status & 0xf0) == 0x90 || ((status & 0xf0) == 0xb0 && key == 64)))
+        return;
     switch (status & 0xf0) {
     case 0x80:
         p.keys.note(key, 0);
@@ -233,22 +282,31 @@ void midi(_NT_algorithm *a, uint8_t status, uint8_t key, uint8_t value) {
         break;
     }
 }
-void updateSeparationUi(_NT_algorithm *a) {
+void updateControlUi(_NT_algorithm *a) {
     const int slot = NT_algorithmIndex(a);
-    if (slot >= 0)
-        NT_setParameterGrayedOut(slot, Separation + NT_parameterOffset(), a->v[Playback] != 1);
+    if (slot < 0)
+        return;
+    const auto offset = NT_parameterOffset();
+    NT_setParameterGrayedOut(slot, Separation + offset, a->v[Playback] != 1);
+    NT_setParameterGrayedOut(slot, Stroke + offset, a->v[GateMode] == 1);
 }
 void step(_NT_algorithm *a, float *bus, int blocks) {
     if (blocks <= 0 || uint32_t(blocks) > NT_globals.maxFramesPerStep / 4)
         return;
-    const int n = blocks * 4, busA = a->v[OutputA], busB = a->v[OutputB], cv = a->v[CV];
-    if (busA < 1 || busA > kNT_lastBus)
+    const int n = blocks * 4, busA = a->v[OutputA], busB = a->v[OutputB];
+    if (!validBus(busA))
         return;
-    auto &p = static_cast<Instrument *>(a)->p;
+    auto &instrument = *static_cast<Instrument *>(a);
+    auto &p = instrument.p;
+    instrument.gateBus = a->v[GateInput];
     float *outA = bus + (busA - 1) * n;
-    const bool pair = busB > 0 && busB <= kNT_lastBus && busB != busA;
+    const bool pair = validBus(busB) && busB != busA;
     float *outB = pair ? bus + (busB - 1) * n : nullptr;
-    const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
+    auto input = [&](Param param) -> const float * {
+        const int route = a->v[param];
+        return validBus(route) ? bus + (route - 1) * n : nullptr;
+    };
+    const float *player = input(CV), *pitch = input(PitchInput), *gate = input(GateInput);
     float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
     float level = bound(a->v[Level] * .01f, 0, 1);
     auto read = [a](Param i) {
@@ -260,22 +318,25 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
     const float stereo = a->v[Playback] == 1 ? 1.f : 0.f;
     const float width = read(Separation) * .01f;
     if (p.stereo < 0)
-        updateSeparationUi(a);
+        updateControlUi(a);
     if (p.stereo < 0 || !pair) {
         p.stereo = stereo;
         p.width = width;
     }
     const CelloBody::Settings body = {read(BodyTune), read(BodyQ),
                                      {read(Body99), read(Body157), read(Body181), read(Body211)}};
-    int ms = int(bound(a->v[Stroke], 350, 5000));
+    const int ms = a->v[GateMode] == 1 ? 0 : read(Stroke);
     float ratio = fs / bound(NT_globals.sampleRate, 32000, 192000);
     for (int i = 0; i < n; i++) {
-        float v = input && std::isfinite(input[i]) ? input[i] : 0;
+        if (gate)
+            p.gate(std::isfinite(gate[i]) ? gate[i] : 0);
+        const float volts = pitch && std::isfinite(pitch[i]) ? pitch[i] : 0;
+        float v = player && std::isfinite(player[i]) ? player[i] : 0;
         float amount = bound(depth + .2f * v, 0, 1);
         p.clock += ratio;
         for (int j = 0; j < 2 && p.clock >= 1; j++) {
             p.old = p.next;
-            p.next = p.bodyColor.step(p.tick(ms, amount, level), bodyMix, body);
+            p.next = p.bodyColor.step(p.tick(ms, amount, level, pitch != nullptr, volts), bodyMix, body);
             p.clock -= 1;
         }
         if (!pair) {
@@ -316,8 +377,17 @@ constexpr _NT_factory makeFactory() {
     f.parameterChanged = [](_NT_algorithm *a, int index) {
         if (index == Channel)
             panic(a);
-        if (index == Playback)
-            updateSeparationUi(a);
+        if (index == Playback || index == GateMode)
+            updateControlUi(a);
+        if (index == GateInput) {
+            auto &instrument = *static_cast<Instrument *>(a);
+            if (instrument.gateBus != a->v[GateInput]) {
+                auto &p = instrument.p;
+                new (&p.keys) Keys{};
+                p.gateHigh = instrument.gateBus >= 0 && validBus(a->v[GateInput]);
+                instrument.gateBus = a->v[GateInput];
+            }
+        }
     };
     f.step = step;
     f.midiRealtime = realtime;
