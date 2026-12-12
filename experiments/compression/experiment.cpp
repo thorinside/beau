@@ -1,5 +1,6 @@
 #include "train.hpp"
 #include "decision.hpp"
+#include "generated.hpp"
 #include <cstring>
 #include <chrono>
 #include <cstdint>
@@ -182,7 +183,7 @@ template<class Model>
 }
 
 using Clock = std::chrono::steady_clock;
-constexpr int methods = 7;
+constexpr int methods = 9;
 constexpr int trials = 2*methods;
 constexpr int passes = 4;
 struct Times {
@@ -231,19 +232,65 @@ void bench(const Inputs& in, const Tree& tree, const Small& small, const Dense& 
                 case 4: measure<mode>(Corrected<Tree>{tree},in,out,t[4],trial); break;
                 case 5: measure<mode>(Corrected<Small>{small},in,out,t[5],trial); break;
                 case 6: measure<mode>(dt,in,out,t[6],trial); break;
+                case 7: measure<mode>(generated::Static{},in,out,t[7],trial); break;
+                case 8: measure<mode>(generated::Hybrid{},in,out,t[8],trial); break;
             }
         }
     std::printf("%s ns/sample, median [min, max]\n",mode==Mode::raw?"raw slip":
                 mode==Mode::feedback?"feedback":"direct");
     t[0].print("solve"); t[1].print("tree"); t[2].print("small");
     t[3].print("dense"); t[4].print("tree+1"); t[5].print("lut+1"); t[6].print("dt");
-    require(t[1].checksum==t[6].checksum,"ALN and decision benchmark checksums");
+    t[7].print("static"); t[8].print("hybrid");
+    for (int i : {6,7,8})
+        require(t[1].checksum==t[i].checksum,"ALN benchmark checksums");
+}
+
+// Time classification separately, including bounds checks and the store.
+// The standalone loop is a proxy, not a subtraction from the hybrid time.
+struct Dispatch {
+    float operator()(float d, float p) const { return float(block(d,p)); }
+};
+
+void dispatchBench(const Inputs& slips, const Tree& tree, const Decision& dt, const Inputs& deepest) {
+    Inputs worst;
+    int most = *std::max_element(generated::retained,generated::retained+16);
+    for (auto x : slips)
+        if (generated::retained[block(x.bow,x.p)]==most) worst.push_back(x);
+    require(!worst.empty(),"largest local expression exercised");
+    std::printf("dispatch on %zu slips, largest local expression on %zu slips (%d candidates)\n",
+                slips.size(),worst.size(),most);
+    Samples ids(slips.size()), y(worst.size());
+    Samples fallback(deepest.size());
+    Times dispatch, full, local, guarded, fixed;
+    for (int trial=-1; trial<trials; ++trial) {
+        measure<Mode::raw>(Dispatch{},slips,ids,dispatch,trial);
+        if (trial%2) measure<Mode::raw>(tree,worst,y,full,trial);
+        measure<Mode::raw>(generated::Hybrid{},worst,y,local,trial);
+        if (!(trial%2)) measure<Mode::raw>(tree,worst,y,full,trial);
+        if (trial%2) measure<Mode::raw>(dt,deepest,fallback,guarded,trial);
+        measure<Mode::raw>(generated::Static{},deepest,fallback,fixed,trial);
+        if (!(trial%2)) measure<Mode::raw>(dt,deepest,fallback,guarded,trial);
+    }
+    require(guarded.checksum==fixed.checksum,"deepest fallback checksum");
+    require(full.checksum==local.checksum,"largest path checksum");
+    dispatch.print("block-id");
+    full.print("tree-largest");
+    local.print("hybrid-largest");
+    std::printf("8 nodes plus full fallback on %zu probes\n",deepest.size());
+    guarded.print("dt-deepest");
+    fixed.print("static-deepest");
 }
 } // namespace
 
 int main(int argc, char** argv) {
     using namespace beau;
-    require(argc==1 || (argc==2 && std::string(argv[1])=="--bench"),"usage: experiment [--bench]");
+    const bool benchMode = argc==2 && std::string(argv[1])=="--bench";
+    const bool exportMode = argc==2 && std::string(argv[1])=="--vectors";
+    require(argc==1 || benchMode || exportMode,"usage: experiment [--bench|--vectors]");
+    if (exportMode) {
+        vectors = std::fopen(".build/raw.bin","wb");
+        require(vectors,"open ARM vectors");
+    }
     Tree tree;
     Small small;
     Dense dense;
@@ -256,7 +303,9 @@ int main(int argc, char** argv) {
     }
     const auto dt = convert::compile(tree);
     describe(dt);
-    boundaries(tree,dt);
+    require(!std::memcmp(&tree,&generated::model,sizeof(tree)),"generated coefficients");
+    checkBlocks(tree);
+    const Inputs deepest = boundaries(tree,dt);
     std::puts("method case        samples  RMSE        bias         peak_error");
     verify(Solve{},"solve",1e-6,3e-6);
     verify(tree,"tree",0.006,0.05);
@@ -298,9 +347,14 @@ int main(int argc, char** argv) {
     std::printf("direct nonzero slip %zu/%d, timed passes per trial %d, trials %d\n",
                 slips.size(),count,passes,trials);
     std::puts("PASS regression and stability checks (feedback goals reported separately)");
-    if (argc==2) {
+    if (exportMode) {
+        require(!std::fclose(vectors),"close ARM vectors");
+        exportLoop(tree,in);
+    }
+    if (benchMode) {
         bench<Mode::raw>(slips,tree,small,dense,dt);
         bench<Mode::direct>(in,tree,small,dense,dt);
         bench<Mode::feedback>(in,tree,small,dense,dt);
+        dispatchBench(slips,tree,dt,deepest);
     }
 }

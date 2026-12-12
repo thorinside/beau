@@ -12,6 +12,11 @@ bit for bit on all probes and renders. Its 978-byte payload and slower
 render rule it out here. The original audio exporter accepts a single input.
 The experiment extends its balanced interval traversal to two inputs.
 
+The [hybrid follow-up](HYBRID.md) adds static guarded tables, shallow
+dispatch, updated four-way comparisons and Cortex-M7 instruction replay.
+The timings and logs below describe the original seven-method run.
+The current benchmark runs nine methods over 18 rotated rounds.
+
 ## Reproduce
 
 From the repo root, with a C++17 compiler and Make, no downloads or devices:

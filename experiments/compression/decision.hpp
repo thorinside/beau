@@ -1,63 +1,16 @@
 #pragma once
 
-#include "contact.hpp"
-#include <cstdint>
+#include "walk.hpp"
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 namespace beau {
-// Generalize the audio exporter's balanced intervals and tagged child refs.
-// Pressure chooses a band. Within a band, excess thresholds move with p.
-struct Decision {
-    using Ref = uint16_t;
-    static constexpr Ref leaf = 0x8000, fallback = 0xffff;
-    static constexpr float guard = 0.0001f;
-    struct Pressure { float cut; Ref low, high; };
-    struct Excess { Line cut; Ref low, high; };
+struct Decision : Walk<Decision> {
     Tree model;
     std::vector<Pressure> pressure;
     std::vector<Excess> excess;
     Ref root;
-    static_assert(sizeof(Pressure)==8 && sizeof(Excess)==12);
-
-    // ID zero is the fixed tangent. All other IDs index the original lines.
-    float plane(Ref id, float d, float p) const {
-        if (id==0) return p - (drop/(1-drop))*d;
-        const auto& b = model.branches[(id-1)/3];
-        return b.slope*d + b.lines[(id-1)%3](p);
-    }
-
-    struct Work { int bands=0, splits=0; bool full=false; };
-    template<bool trace>
-    float evaluate(float d, float p, Work& work) const {
-        Ref r = root;
-        while (!(r & leaf)) {
-            const auto& n = pressure[r];
-            if constexpr (trace) ++work.bands;
-            r = p > n.cut ? n.high : n.low;
-        }
-        if (r != fallback) {
-            r ^= leaf;
-            while (!(r & leaf)) {
-                const auto& n = excess[r];
-                if constexpr (trace) ++work.splits;
-                const float cut = n.cut(p);
-                if (std::abs(d-cut) <= guard) {
-                    r = fallback;
-                    break;
-                }
-                r = d > cut ? n.high : n.low;
-            }
-            if (r != fallback) return plane(r ^ leaf,d,p);
-        }
-        if constexpr (trace) work.full = true;
-        return model(d,p);
-    }
-    float operator()(float d, float p) const {
-        Work unused;
-        return evaluate<false>(d,p,unused);
-    }
 };
 
 namespace convert {
@@ -183,7 +136,7 @@ inline Decision compile(const Tree& tree) {
     }
     Bands bands;
     partition(all,bands,0,1,18);
-    Decision out{tree,{},{},0};
+    Decision out{{},tree,{},{},0};
     auto band = [&](size_t i) -> Ref {
         const auto& h = bands[i].hull;
         if (h.empty()) return Decision::fallback;

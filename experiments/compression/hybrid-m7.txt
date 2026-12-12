@@ -1,0 +1,22 @@
+arm-none-eabi-g++ (Arm GNU Toolchain 15.3.Rel2 (Build arm-15.181)) 15.3.1 20260627 -std=c++17 -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -Os -fno-rtti -fno-unwind-tables -fno-asynchronous-unwind-tables
+Unicorn 2.1.4
+off-original text 120 data 140 total 260 fused sites 0
+  raw 630399 bit differences vs host 0 vs ARM original 0
+  loop 192000 bit differences vs host 0 vs ARM original 0
+off-guarded text 320 data 1004 total 1324 fused sites 0
+off-static text 324 data 976 total 1300 fused sites 0
+  raw 630399 bit differences vs host 0 vs ARM original 0
+  loop 192000 bit differences vs host 0 vs ARM original 0
+off-hybrid text 1752 data 140 total 1892 fused sites 0
+  raw 630399 bit differences vs host 0 vs ARM original 0
+  loop 192000 bit differences vs host 0 vs ARM original 0
+default-original text 120 data 140 total 260 fused sites 5
+  raw 630399 bit differences vs host 197299 vs ARM original 0
+  loop 192000 bit differences vs host 48362 vs ARM original 0
+default-guarded text 316 data 1004 total 1320 fused sites 9
+default-static text 324 data 976 total 1300 fused sites 9
+  raw 630399 bit differences vs host 197299 vs ARM original 0
+  loop 192000 bit differences vs host 48362 vs ARM original 0
+default-hybrid text 1752 data 140 total 1892 fused sites 75
+  raw 630399 bit differences vs host 197299 vs ARM original 0
+  loop 192000 bit differences vs host 48362 vs ARM original 0
