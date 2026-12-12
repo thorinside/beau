@@ -17,6 +17,13 @@ dispatch, updated four-way comparisons and Cortex-M7 instruction replay.
 The timings and logs below describe the original seven-method run.
 The current benchmark runs nine methods over 18 rotated rounds.
 
+## Musical listening comparison
+
+[Three Blind Mice, audio and measurements](../../listening/three-blind-mice/README.md)
+compares Solve, the original ALN and small lookup + Newton on three independent
+bowed strings with identical controls. Run `make -C experiments/compression listen`
+from the repository root to render and verify the four 48 kHz WAVs.
+
 ## Reproduce
 
 From the repo root, with a C++17 compiler and Make, no downloads or devices:

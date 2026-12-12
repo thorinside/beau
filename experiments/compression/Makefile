@@ -45,3 +45,11 @@ m7: check-generated
 m7-replay: check-generated experiment
 	./experiment --vectors > .build/vectors.log
 	PYTHONPATH=.build/python python3 -u m7.py --replay
+
+.PHONY: listen
+listen: .build/listen nominal.csv listen.py
+	python3 listen.py
+
+.build/listen: listen.cpp contact.hpp train.hpp Makefile
+	mkdir -p .build
+	$(CXX) $(FLAGS) -O3 listen.cpp -o $@
