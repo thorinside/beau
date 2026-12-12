@@ -25,7 +25,9 @@ With Output B at None, 60
 renders matched `7513839` byte for byte across MIDI 43/50/54/60, mixes
 0/50/100/250/400% and Q 50/100/150%. The split taps the scaled resonator
 before the combined peak limiter. Dry, body and combined samples share
-one 48 kHz clock and interpolation phase.
+one 48 kHz clock and interpolation phase. Stereo uses the same two stems
+for its centre and a weighted sum of the four mode responses for its side.
+Width scales the side within the remaining headroom on both channels.
 
 Cello Body (index 7) extends to 400%. Body Q (index 9) defaults to
 50% for a broader response. At 100% tuning and Q the four bandpasses use the
@@ -45,7 +47,7 @@ checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
 samples each in dry, 400%, automated 400%, body-only and automated stereo
-setups. The ARM instance requests 5,580 bytes of SRAM.
+setups. The ARM instance requests 5,592 bytes of SRAM.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

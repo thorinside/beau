@@ -276,11 +276,41 @@ void checkBodyOutput() {
 }
 
 void checkPlayback() {
+    // Isolating each mode lets the Separate outputs serve as a reference.
+    constexpr float positions[] = {.5f, -.75f, .75f, -.5f};
+    for (int mode = 0; mode < 4; ++mode) {
+        Host stems, stereo;
+        for (Host *h : {&stems, &stereo}) {
+            h->set(14, 20);
+            h->set(7, 400);
+            for (int m = 0; m < 4; ++m)
+                h->set(10 + m, mode == m ? 100 : 0);
+            h->on(43);
+        }
+        stereo.set(16, 1);
+        stereo.set(17, 100);
+        float bodyPeak = 0;
+        for (int block = 0; block < 120; ++block) {
+            float inputs[64 * 64]{}, outputs[64 * 64]{};
+            stems.f->step(stems.a, inputs, 16);
+            stereo.f->step(stereo.a, outputs, 16);
+            for (int i = 0; i < 64; ++i) {
+                float body = inputs[19 * 64 + i];
+                bodyPeak = std::max(bodyPeak, std::abs(body));
+                float difference = outputs[12 * 64 + i] - outputs[19 * 64 + i];
+                assert(std::abs(difference - positions[mode] * body) < 1e-5f);
+            }
+        }
+        assert(bodyPeak > 1e-5f);
+    }
+
     Host stems, stereo;
     for (Host *h : {&stems, &stereo}) {
         h->set(5, 19);
         h->set(14, 20);
         h->set(7, 400);
+        for (int m = 11; m < 14; ++m)
+            h->set(m, 0);
         h->on(43);
     }
     constexpr int frames = 64;
@@ -298,12 +328,15 @@ void checkPlayback() {
                 float left = outputs[18 * frames + i], right = outputs[19 * frames + i];
                 assert(std::abs((left + right) - (string + body)) < 1e-5f);
                 if (block == 0 && i == 0 && expectedWidth == .33f)
-                    assert(std::abs(left - string) <= std::abs(body - string) * .003f + 1e-6f);
+                    assert(std::abs(left - string) < .01f);
                 if (block != 9)
                     continue;
-                assert(std::abs((left - right) - expectedWidth * (string - body)) < 1e-5f);
-                if (expectedWidth == 0) assert(left == right);
-                if (expectedWidth == 1) assert(left == string && right == body);
+                if (stereo.v[16] == 0) {
+                    assert(left == string && right == body);
+                } else {
+                    assert(std::abs((left - right) - .5f * expectedWidth * body) < 1e-5f);
+                    if (expectedWidth == 0) assert(left == right);
+                }
             }
         }
     };
@@ -324,6 +357,12 @@ void checkPlayback() {
     stereo.set(16, 1);
     assert(!separationGray);
     checkWidth(.5f);
+    stereo.set(7, 0);
+    stems.set(7, 0);
+    for (int i = 0; i < 4; ++i)
+        checkWidth(.5f);
+    for (int i = 0; i < frames; ++i)
+        assert(outputs[18 * frames + i] == outputs[19 * frames + i]);
 }
 
 void checkBody() {

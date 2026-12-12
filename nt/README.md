@@ -19,7 +19,7 @@ clear notes, pedals and expression immediately.
 | Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. |
 | Level | 80% | Scales this voice's contribution. |
 | MIDI channel | 1 | 1–16 |
-| Playback mode | Separate | Separate sends string to A and resonator to B. Stereo blends both signals across A and B. |
+| Playback mode | Separate | Separate sends string to A and resonator to B. Stereo centres the string and spreads the body modes. |
 | Separation | 33% | Stereo width, 0–100%. Greyed out in Separate, with the last value retained. |
 | Output A | 13 | First bus, 1–64, with its own Add or Replace mode. |
 | Output B | None | Optional second bus, 1–64, with its own Add or Replace mode. |
@@ -31,10 +31,11 @@ On **Routing**, try **Output A** on Output 7 (bus 19, left) and
 In **Separate**, A carries the dry string and B carries only the
 resonator, including its release tail. At 0% Cello Body, B is silent.
 
-In **Stereo**, 0% Separation centers both signals equally on A and B.
-At 33%, A gets 66.5% string and 33.5% body, with the opposite balance
-on B. At 100%, the channels match Separate. Mode and width changes
-fade over up to 5.3 ms. Level and MIDI expression affect both signals.
+In **Stereo**, the dry string stays centred. **Separation** spreads the
+99 and 181 Hz modes toward A and the 157 and 211 Hz modes toward B.
+At 0% both channels are identical. At 100% the body is widest. Turn up
+Cello Body to hear the width. Mode and width changes fade over up to
+5.3 ms. Level and MIDI expression affect both signals.
 
 With B set to **None** or the same bus as A, either mode sends the
 combined sound once via A. Add preserves existing bus audio. Replace

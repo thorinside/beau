@@ -18,6 +18,7 @@ struct CelloBody {
         {211, 22, .28f, {0.0001756300099f, 1.997983172f, -0.9987454999f}},
     };
     struct State { float s1, s2; };
+    struct Response { float sum = 0, side = 0; };
     struct Bank {
         Mode modes[4]{};
         State states[4]{};
@@ -45,8 +46,10 @@ struct CelloBody {
             }
         }
 
-        float step(float dry, const float (&levels)[4]) {
-            float wet = 0;
+        Response step(float dry, const float (&levels)[4]) {
+            // Alternate directions, with the two outer modes closer to centre.
+            constexpr float pan[] = {.5f, -.75f, .75f, -.5f};
+            Response wet;
             for (unsigned i = 0; i < 4; ++i) {
                 const Mode &p = modes[i];
                 State &s = states[i];
@@ -57,7 +60,9 @@ struct CelloBody {
                 // Flush inaudible state rather than paying for long subnormal tails.
                 if (s.s1 * s.s1 + s.s2 * s.s2 < 1e-30f)
                     s = {};
-                wet += y * levels[i];
+                const float mode = y * levels[i];
+                wet.sum += mode;
+                wet.side += mode * pan[i];
             }
             return wet;
         }
@@ -79,17 +84,17 @@ struct CelloBody {
     }
 
     struct Sample {
-        float dry, body, mixed;
+        float dry, body, mixed, side;
     };
 
     Sample step(float dry, float target, const Settings &settings) {
         const bool bypassed = amount == 0;
         if (bypassed && target == 0)
-            return {dry, 0, dry};
+            return {dry, 0, dry, 0};
         amount = ramp(amount, target, 1.f / 256);
         if (amount == 0) {
             *this = {};
-            return {dry, 0, dry};
+            return {dry, 0, dry, 0};
         }
 
         Bank &current = banks[active];
@@ -106,16 +111,18 @@ struct CelloBody {
             const float gain = settings.balance[i] * .01f;
             gains[i] = bypassed ? gain : ramp(gains[i], gain, 1.f / 1024);
         }
-        float wet = current.step(dry, gains);
+        Response wet = current.step(dry, gains);
         if (fade) {
-            const float incoming = next.step(dry, gains);
-            wet += (incoming - wet) * ((fadeTicks - fade) * (1.f / fadeTicks));
+            const auto incoming = next.step(dry, gains);
+            const float blend = (fadeTicks - fade) * (1.f / fadeTicks);
+            wet.sum += (incoming.sum - wet.sum) * blend;
+            wet.side += (incoming.side - wet.side) * blend;
             if (--fade == 0)
                 active ^= 1;
         }
         // Tap the resonator before the combined output's nonlinear peak protection.
-        const float body = amount * wet;
-        return {dry, limit(body), limit(dry + body)};
+        const float body = amount * wet.sum;
+        return {dry, limit(body), limit(dry + body), .5f * amount * wet.side};
     }
 
     float limit(float y) const {

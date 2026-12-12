@@ -111,7 +111,7 @@ struct Performance {
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
     float base = 0, velocity = 0, clock = 0;
     CelloBody::Sample old{}, next{};
-    float crossfeed = -1.f; // Initialize from the preset on the first block.
+    float stereo = -1.f, width = 0; // Initialize from the preset on the first block.
     bool turn = false;
     int duration = 0;
     void cc(int which, int value) {
@@ -257,11 +257,14 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         return v < p.min ? int(p.min) : v > p.max ? int(p.max) : v;
     };
     const float bodyMix = read(BodyMix) * .01f;
-    const float target = a->v[Playback] == 1 ? (100 - read(Separation)) * .005f : 0.f;
-    if (p.crossfeed < 0)
+    const float stereo = a->v[Playback] == 1 ? 1.f : 0.f;
+    const float width = read(Separation) * .01f;
+    if (p.stereo < 0)
         updateSeparationUi(a);
-    if (p.crossfeed < 0 || !pair)
-        p.crossfeed = target;
+    if (p.stereo < 0 || !pair) {
+        p.stereo = stereo;
+        p.width = width;
+    }
     const CelloBody::Settings body = {read(BodyTune), read(BodyQ),
                                      {read(Body99), read(Body157), read(Body181), read(Body211)}};
     int ms = int(bound(a->v[Stroke], 350, 5000));
@@ -282,11 +285,14 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         }
         const float string = mix(p.old.dry, p.next.dry, p.clock);
         const float resonator = mix(p.old.body, p.next.body, p.clock);
-        // A full width sweep takes 256 internal samples. Both weights sum to one.
-        p.crossfeed = CelloBody::ramp(p.crossfeed, target, ratio / 512.f);
-        const float direct = 1.f - p.crossfeed;
-        const float left = direct * string + p.crossfeed * resonator;
-        const float right = direct * resonator + p.crossfeed * string;
+        p.stereo = CelloBody::ramp(p.stereo, stereo, ratio / 256.f);
+        p.width = CelloBody::ramp(p.width, width, ratio / 256.f);
+        // Keep the string centred. Only the four resonances contribute to the side.
+        const float mid = .5f * (string + resonator);
+        const float room = 5.f - std::abs(mid);
+        const float side = bound(p.width * mix(p.old.side, p.next.side, p.clock), -room, room);
+        const float left = (1 - p.stereo) * string + p.stereo * (mid + side);
+        const float right = (1 - p.stereo) * resonator + p.stereo * (mid - side);
         outA[i] = (a->v[ModeA] ? 0 : outA[i]) + left;
         outB[i] = (a->v[ModeB] ? 0 : outB[i]) + right;
     }
