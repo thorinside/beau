@@ -439,13 +439,16 @@ void checkAttack() {
     }
     auto onset = bowCV(held, RATE / 5, 0, 5, 32);
     assert(onset == bowCV(edited, RATE / 5, 0, 5, 128));
-    // Soft first contact, with little high-frequency energy. The extra
-    // friction must subside even at the longest pressure ramp.
+    // The soft brush should persist past 45 ms, then fade by 120 ms
+    // even at the longest pressure ramp. Differences isolate the noise
+    // from the rising pitched tone.
     const double brush = rms(onset, 5, 25);
     assert(brush > .0005 && brush < .02);
-    assert(rms(onset, 5, 25, true) < .4 * brush);
-    assert(rms(onset, 55, 85) < .5 * brush);
-    assert(rms(onset, 120, 180, true) < .2 * brush);
+    const double early = rms(onset, 5, 25, true);
+    assert(early < .4 * brush);
+    const double middle = rms(onset, 55, 75, true);
+    assert(middle > .2 * early && middle < .8 * early);
+    assert(rms(onset, 120, 150, true) < .2 * early);
     edited.set(26, 0);
     assert(bowCV(held, RATE, 0, 5) == bowCV(edited, RATE, 0, 5));
     for (Host *h : {&held, &edited})

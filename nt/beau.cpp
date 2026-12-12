@@ -253,14 +253,13 @@ struct Performance {
                 vibratoFrame += 16;
         }
         float string = voice.sample(model, c);
-        if (noteFrame < attackFrames) {
-            // Brief contact with the bow hair, outside the string feedback loop.
-            // Use the low-passed noise already driving the voice's phase flutter.
-            constexpr int brushFrames = int(.045f * fs);
-            if (noteFrame < brushFrames)
-                string += .04f * voice.flutter * (1 - smooth(float(noteFrame) / brushFrames)) * (1 - c.contact);
+        // Contact noise fades independently of the pressure ramp. Keep it
+        // outside the feedback loop and use the low-passed phase flutter.
+        constexpr int brushFrames = int(.120f * fs);
+        if (attackFrames && noteFrame < brushFrames)
+            string += .04f * voice.flutter * (1 - smooth(float(noteFrame) / brushFrames));
+        if (noteFrame < attackFrames || noteFrame < brushFrames)
             ++noteFrame;
-        }
         float y = string * (gain * smoothedLevel * (.25f + .75f * velocity));
         return bound(y * 5, -5, 5);
     }
