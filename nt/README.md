@@ -36,8 +36,9 @@ clear notes, pedals and expression immediately.
 ## Bow attack
 
 Try **Attack** at 500 ms on a sustained D3. The bow brushes the string
-briefly as the note starts. With Attack above zero, this soft contact
-sound fades over 120 ms. Attack sets how gradually the pressure builds
+briefly as the note starts. With Attack above zero, the contact sound
+follows the pitch and varies from note to note. It eases in over 20 ms
+and fades out by 120 ms. Attack sets how gradually the pressure builds
 toward the level set by the player and CC74. The voice captures Attack
 at note start, including a new gate. Bow reversals and pitch changes
 under a held CV gate continue the same attack. Short notes can end

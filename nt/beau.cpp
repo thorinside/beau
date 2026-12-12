@@ -118,10 +118,45 @@ float noteHz(float note) {
     return 440 * std::exp(((note - 69) / 12.f) * 0.6931471805599453f);
 }
 
+struct BowContact {
+    static constexpr int frames = int(.120f * fs);
+    // Keep the noise stream across notes, but reset it on panic.
+    uint32_t rng = 0x915a4b37u;
+    float from = 0, to = 0, position = 0;
+    float randomLevel() {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        return int32_t(rng) * (1.f / 2147483648.f);
+    }
+    float sample(int frame, const Voice &voice) {
+        if (frame == 0) {
+            from = randomLevel();
+            to = randomLevel();
+            position = 0;
+        }
+        // Vary contact smoothly over two string cycles. Modulating the
+        // actual string phase keeps the noise centred on the played pitch.
+        const float texture = mix(from, to, smooth(position));
+        position += .5f / voice.period;
+        if (position >= 1) {
+            position -= 1;
+            from = to;
+            to = randomLevel();
+        }
+        const float envelope = smooth(frame / (.020f * fs)) * (1 - smooth(float(frame) / frames));
+        // The string radiates less at the top of its range. Roll the brush
+        // off by 6 dB per octave above 1 kHz so it stays behind the note.
+        const float level = .004f * bound(voice.period * (1000.f / fs), 0, 1);
+        return level * envelope * texture * std::sin(2 * pi * voice.phase);
+    }
+};
+
 struct Performance {
     static constexpr float heldEnvelope = 4.f;
     static constexpr int sustainFrame = int(fs * heldEnvelope / 2);
     Voice voice;
+    BowContact brush;
     CelloBody bodyColor;
     Keys keys;
     Controls c{};
@@ -248,12 +283,9 @@ struct Performance {
                 vibratoFrame += 16;
         }
         float string = voice.sample(model, c, delay);
-        // Contact noise fades independently of the pressure ramp. Keep it
-        // outside the feedback loop and use the low-passed phase flutter.
-        constexpr int brushFrames = int(.120f * fs);
-        if (attackFrames && noteFrame < brushFrames)
-            string += .04f * voice.flutter * (1 - smooth(float(noteFrame) / brushFrames));
-        if (noteFrame < attackFrames || noteFrame < brushFrames)
+        if (attackFrames && noteFrame < BowContact::frames)
+            string += brush.sample(noteFrame, voice);
+        if (noteFrame < attackFrames || noteFrame < BowContact::frames)
             ++noteFrame;
         float y = string * (gain * smoothedLevel * (.25f + .75f * velocity));
         return bound(y * 5, -5, 5);

@@ -506,21 +506,35 @@ void checkAttack() {
     }
     auto onset = bowCV(held, RATE / 5, 0, 5, 32);
     assert(onset == bowCV(edited, RATE / 5, 0, 5, 128));
-    // The soft brush should persist past 45 ms, then fade by 120 ms
-    // even at the longest pressure ramp. Differences isolate the noise
-    // from the rising pitched tone.
-    const double brush = rms(onset, 5, 25);
-    assert(brush > .0005 && brush < .02);
-    const double early = rms(onset, 5, 25, true);
-    assert(early < .4 * brush);
-    const double middle = rms(onset, 55, 75, true);
-    assert(middle > .2 * early && middle < .8 * early);
-    assert(rms(onset, 120, 150, true) < .2 * early);
+    const double brush = rms(onset, 15, 45);
+    assert(brush > .0005 && brush < .008);
+    assert(rms(onset, 0, 6) < .1 * brush);
+    assert(rms(onset, 55, 75) > .2 * brush);
+    assert(rms(onset, 120, 150, true) < .2 * brush);
+    // Before full contact the brush should reverse polarity half a string
+    // cycle later. Test fractional pitch and a wide interval with the same gate.
+    for (float volts : {-.4f, .03f, 1.75f, 3.f}) {
+        Host pitched;
+        pitched.set(18, 1);
+        pitched.set(19, 64);
+        pitched.set(26, 2000);
+        const auto x = bowCV(pitched, RATE / 5, volts, 5);
+        const int lag = int(.5 * RATE / (130.81278265 * std::exp2(volts)) + .5);
+        double cross = 0, energy = 0;
+        for (int i = RATE / 50; i < RATE * 7 / 100; ++i) {
+            const double a = x[i], b = x[i - lag];
+            cross += 2 * a * b;
+            energy += a * a + b * b;
+        }
+        assert(cross < -.5 * energy);
+    }
     edited.set(26, 0);
     assert(bowCV(held, RATE, 0, 5) == bowCV(edited, RATE, 0, 5));
     for (Host *h : {&held, &edited})
         bowCV(*h, 8192, 0, 0);
-    assert(bowCV(held, 8192, 0, 5) != bowCV(edited, 8192, 0, 5));
+    const auto repeat = bowCV(held, 8192, 0, 5);
+    assert(repeat != bowCV(edited, 8192, 0, 5));
+    assert(!std::equal(repeat.begin() + RATE / 50, repeat.begin() + RATE / 20, onset.begin() + RATE / 50));
     held.cc(123, 0);
     assert(!peak(bowCV(held, 1024, 0, 5)));
     puts("Attack texture, sustained turns, gate retrigger and panic passed");

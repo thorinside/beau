@@ -23,10 +23,13 @@ before the CV is added. A 5 V input spans the extended range.
 Attack uses index 26. The build verifies the locked model, then applies
 `performance.patch` to produce a header in `.build`. Attack ramps the
 periodic string and the load seen by the hand across joined strokes.
-For nonzero Attack, the NT voice adds a quiet tap of its low-pass
-filtered flutter noise after the string feedback loop. It fades over
-120 ms independently of the pressure ramp. The vibrato envelope restarts
-at each turn and advances at 3 kHz up to four seconds, even
+For nonzero Attack, a quiet contact sound follows the string phase
+outside the feedback loop. Its amplitude moves smoothly between random
+values every two cycles, with a separate noise stream that continues
+across notes. The 20 ms rise and 120 ms total duration are independent
+of the pressure ramp. Above 1 kHz the brush falls by 6 dB per octave.
+The vibrato envelope restarts at each turn and advances at 3 kHz
+up to four seconds, even
 when the held bow stops advancing its reference envelope at two seconds.
 The original seven native replays and MIDI demo matched `3ce91b3`
 byte for byte at the new controls' defaults.
@@ -85,7 +88,7 @@ checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
 samples each in dry, 50%, automated 50%, body-only, automated stereo
-and gate-duration CV setups. The ARM instance requests 1,544 bytes of
+and gate-duration CV setups. The ARM instance requests 1,560 bytes of
 SRAM and 32,768 bytes of DRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
@@ -98,7 +101,7 @@ The ARM and desktop sine functions can round differently on these phrases.
 Each requires a bit-exact second pass with the desktop `sinf`.
 With the original libraries, peak and relative errors were 0.146 mV
 and −89.34 dB for timed CV. Attack measured 0.043 mV and
-−90.27 dB. The range replay measured 0.045 mV and −89.74 dB. All require
+−91.05 dB. The range replay measured 0.045 mV and −89.74 dB. All require
 peak error below 0.2 mV and relative error below −85 dB.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
