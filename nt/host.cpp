@@ -417,22 +417,18 @@ void checkAttack() {
         h->on(50);
     }
     auto normal = fast.render(2 * RATE), longNote = slow.render(2 * RATE);
-    // Compare the energy that does not repeat one D3 period later.
-    // A simple volume fade would leave this ratio unchanged.
-    auto texture = [](const Audio &x, int ms) {
-        const int lag = int(RATE / 146.83 + .5);
-        double energy = 0, noise = 0;
-        for (int i = ms * RATE / 1000; i < (ms + 60) * RATE / 1000; ++i) {
-            const double delta = x[i] - x[i - lag];
-            noise += delta * delta;
-            energy += x[i] * x[i];
+    auto rms = [](const Audio &x, int startMs, int endMs, bool differences = false) {
+        const int start = startMs * RATE / 1000, end = endMs * RATE / 1000;
+        double energy = 0;
+        for (int i = start; i < end; ++i) {
+            const double sample = differences ? x[i] - x[i - 1] : x[i];
+            energy += sample * sample;
         }
-        assert(energy > 0);
-        return noise / energy;
+        return std::sqrt(energy / (end - start));
     };
-    assert(texture(longNote, 130) > 2 * texture(normal, 130));
-    // Several turns later the bow is fully engaged.
-    assert(texture(longNote, 1540) < texture(longNote, 130));
+    assert(rms(longNote, 130, 190) < .2 * rms(normal, 130, 190));
+    // The pressure ramp finishes across several turns, without restarting.
+    assert(rms(longNote, 1540, 1600) > .8 * rms(normal, 1540, 1600));
     assert(std::abs(pitch(longNote) - 146.83f) < 2.f);
 
     Host held, edited;
@@ -441,7 +437,15 @@ void checkAttack() {
         h->set(20, 1);
         h->set(26, 2000);
     }
-    assert(bowCV(held, 4096, 0, 5, 32) == bowCV(edited, 4096, 0, 5, 128));
+    auto onset = bowCV(held, RATE / 5, 0, 5, 32);
+    assert(onset == bowCV(edited, RATE / 5, 0, 5, 128));
+    // Soft first contact, with little high-frequency energy. The extra
+    // friction must subside even at the longest pressure ramp.
+    const double brush = rms(onset, 5, 25);
+    assert(brush > .0005 && brush < .02);
+    assert(rms(onset, 5, 25, true) < .4 * brush);
+    assert(rms(onset, 55, 85) < .5 * brush);
+    assert(rms(onset, 120, 180, true) < .2 * brush);
     edited.set(26, 0);
     assert(bowCV(held, RATE, 0, 5) == bowCV(edited, RATE, 0, 5));
     for (Host *h : {&held, &edited})

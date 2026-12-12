@@ -14,20 +14,15 @@
 +        float vibrato=c.vibratoOnset*smooth(left/.08f);
          vib+=(5.05f+.37f*std::sin(3*t+event-1))/3000;
          if(vib>=1) vib-=1;
-@@ -131,4 +131,7 @@
+@@ -131,4 +131,5 @@
          float speed=c.level*c.speed*bow*(.83f+.17f*swell+.035f*std::sin(2*pi*x+event-1));
          float load=c.level*c.weight*press*(1+.14f*std::exp(-t/.043f)-.13f*x);
-+        // Loose contact excites friction noise before the string speaks.
-+        float brush=load*(1-c.contact);
 +        load*=c.contact;
          float beta=c.beta*(1-.055f*swell+.022f*dir*(x-.5f));
          if(c.seconds>2) {
-@@ -156,6 +159,7 @@
+@@ -156,4 +157,5 @@
          float catchGain=mix(env[0],env[1],smooth((t-.03f)/.13f));
          float a=dir*scale*speed/beta*mix(catchGain,1,smooth((t-.15f)/.18f));
 +        a*=c.contact;
          float scratch=(1-smooth(t/.08f))+(1-smooth(left/.04f));
--        float r=load*(.32f+.92f*scratch);
-+        float r=load*(.32f+.92f*scratch)+(.32f+.92f)*brush;
-         float bias=dir*load*(reg?.43f:.32f);
-         dp=(target-period)/16;
+         float r=load*(.32f+.92f*scratch);

@@ -71,12 +71,10 @@ for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed',
     print(name,'M7 instructions/frame (automated or steady callback)',
           (run(start+1,profile,True)-run(start,profile,True))/64)
     if name in ('timed', 'vibrato', 'attack'):
-        # The attack phrase has a quieter reference during the pressure ramp.
         # Bound both individual peaks and total error relative to the reference.
         error = [a - b for a, b in zip(actual, expected)]
         residual = sum(e * e for e in error) / sum(b * b for b in expected)
-        limit_db = -80 if name == 'attack' else -85
-        assert max(map(abs, error)) < .0002 and residual < 10 ** (limit_db / 10)
+        assert max(map(abs, error)) < .0002 and residual < 10 ** (-85 / 10)
         assert run(620, profile, match_sine=True).tobytes() == expected.tobytes()
         print(name, 'peak error (V)', max(map(abs, error)), 'relative power', residual)
     else:

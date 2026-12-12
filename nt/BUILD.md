@@ -17,10 +17,11 @@ checkpoint binaries or audition.
 
 Vibrato Delay, Fade, Depth, CC and CV append plug-in indices 21–25.
 Attack uses index 26. The build verifies the locked model, then applies
-`performance.patch` to produce a header in `.build`. As bow contact
-builds, the voice transfers excitation from friction noise to the
-periodic string and ramps the load seen by the hand. Attack follows
-note time across joined strokes. The vibrato envelope restarts at each
+`performance.patch` to produce a header in `.build`. Attack ramps the
+periodic string and the load seen by the hand across joined strokes.
+During the first 45 ms at most, the NT voice adds a quiet tap of its
+low-pass filtered flutter noise after the string feedback loop. This
+tap is silent at zero Attack. The vibrato envelope restarts at each
 turn and advances at 3 kHz up to four seconds, even
 when the held bow stops advancing its reference envelope at two seconds.
 The original seven native replays and MIDI demo matched `3ce91b3`
@@ -78,9 +79,9 @@ The ARM and desktop sine functions round differently on these phrases.
 Each requires a bit-exact second pass with the desktop `sinf`.
 With the original libraries, peak
 and relative errors were 0.146 mV and −89.34 dB for timed CV, and
-0.104 mV and −92.57 dB for vibrato. Attack measured 0.085 mV and
-−82.23 dB. All require peak error below 0.2 mV and relative error below
-−85 dB (−80 dB for the quieter attack phrase).
+0.104 mV and −92.57 dB for vibrato. Attack measured 0.030 mV and
+−91.16 dB. All require peak error below 0.2 mV and relative error below
+−85 dB.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity
