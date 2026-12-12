@@ -1,0 +1,7 @@
+voice 4964 model 528 poles 3560 bytes
+61 seconds identical segmentation, max 0.330613 min sounding second RMS 0.110858 rest peak 0.00000000
+600 seconds identical segmentation, max 0.667875 min sounding second RMS 0.067109 rest peak 0.00000000
+32 frames median wall/audio 0.006897 [0.006860 0.007125] ns/frame 143.68 block us med/p95/p99/max 4.500 5.000 5.791 58.417 late 0/225000
+64 frames median wall/audio 0.006985 [0.006861 0.007342] ns/frame 145.51 block us med/p95/p99/max 9.041 10.208 13.667 97.583 late 0/112500
+128 frames median wall/audio 0.007138 [0.006964 0.007634] ns/frame 148.70 block us med/p95/p99/max 18.500 21.292 34.208 1584.042 late 0/56250
+checksum -11.19403
