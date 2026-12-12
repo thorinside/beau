@@ -1,4 +1,5 @@
 #include <distingnt/api.h>
+#include "cello_body.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -17,7 +18,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[7]{};
+    int16_t v[8]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -26,14 +27,14 @@ struct Host {
         assert(f->guid == NT_MULTICHAR('T', 'h', 'B', 'o'));
         _NT_algorithmRequirements req{};
         f->calculateRequirements(req, nullptr);
-        assert(req.sram <= sizeof(memory) && req.numParameters == 7);
+        assert(req.sram <= sizeof(memory) && req.numParameters == 8);
         std::fill_n(memory, sizeof memory, 0x5a);
         a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
         a->v = v;
-        for (int i = 0; i < 7; i++)
+        for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
         assert(v[0] == 100 && v[1] == 4000 && v[2] == 80 && v[3] == 1 && v[4] == 0 && v[5] == 13 &&
-               v[6] == 0);
+               v[6] == 0 && v[7] == 0);
         assert(a->parameterPages->numPages == 2);
     }
     void event(int status, int b, int c) { f->midiMessage(a, status, b, c); }
@@ -138,6 +139,15 @@ void check() {
     cv.on(52);
     cc.on(52);
     assert(cv.render(RATE, 64, -5) == cc.render(RATE));
+    Host bipolar, midpoint, pressure;
+    bipolar.v[4] = 1;
+    midpoint.v[0] = pressure.v[0] = 50;
+    for (auto *p : {&bipolar, &midpoint, &pressure})
+        p->on(50);
+    pressure.cc(74, 127);
+    auto half = midpoint.render(RATE);
+    assert(bipolar.render(RATE, 64, -2.5f) == half);
+    assert(pressure.render(RATE) != half);
     Host add, replace;
     add.v[5] = 64;
     replace.v[6] = 1;
@@ -184,6 +194,57 @@ void check() {
     puts("API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed");
 }
 
+void checkBody() {
+    // Isolated bank: unity dry path plus a peak near the 181 Hz body mode.
+    beau::CelloBody response;
+    for (int i = 0; i < 256; i++)
+        assert(response.step(0, 1) == 0);
+    double re = 0, im = 0, dc = 0;
+    for (int i = 0; i < 96000; ++i) {
+        const float impulse = i == 0 ? 1.f : 0.f;
+        const float wet = response.step(impulse, 1) - impulse;
+        const double phase = 2 * 3.141592653589793 * 181 * i / 48000;
+        re += wet * std::cos(phase);
+        im -= wet * std::sin(phase);
+        dc += wet;
+    }
+    assert(std::hypot(re, im) > .30 && std::hypot(re, im) < .45);
+    assert(std::abs(dc) < .001);
+    assert(response.step(0, 1) == 0);
+
+    Host dry, wet, split;
+    wet.v[7] = split.v[7] = 100;
+    for (auto *h : {&dry, &wet, &split}) {
+        h->v[1] = 350;
+        h->on(50);
+    }
+    auto x = wet.render(RATE, 32);
+    assert(x == split.render(RATE, 128));
+    assert(x != dry.render(RATE));
+    assert(std::abs(pitch(x) - 146.83f) < 2);
+    wet.v[7] = 0;
+    wet.render(1024);
+    dry.render(1024);
+    assert(wet.render(8192) == dry.render(8192));
+    wet.v[7] = 100;
+    wet.v[4] = 1;
+    // Over 40 seconds with repeated bow reversals and extreme routed CV/pressure.
+    for (int i = 0; i < 40; i++) {
+        wet.cc(74, i % 2 ? 0 : 127);
+        wet.render(RATE, 128, i % 2 ? -100 : 100);
+    }
+    wet.on(50, 0);
+    wet.render(RATE);
+    assert(peak(wet.render(512)) < 1e-6f);
+    wet.render(RATE);
+    assert(peak(wet.render(512)) == 0);
+    wet.on(43);
+    assert(peak(wet.render(4096)) > .1f);
+    wet.f->midiRealtime(wet.a, 0xfc);
+    assert(peak(wet.render(512)) == 0);
+    puts("Cello Body response, block identity, bypass, long hold, decay and panic passed");
+}
+
 void demo() {
     Host h;
     h.v[4] = 1;
@@ -219,9 +280,11 @@ void demo() {
 
 int main() {
     check();
+    checkBody();
     if (RATE == 48000)
         demo();
     Host h;
+    h.v[7] = 100;
     h.on(50);
     float buf[64 * 64]{};
     using Clock = std::chrono::steady_clock;

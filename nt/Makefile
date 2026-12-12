@@ -1,7 +1,7 @@
 DSP=../experiments/cello/student
 COMMON=-std=c++20 -ffp-contract=off -fPIC -fno-rtti -fno-exceptions -fno-math-errno -Wall -Wextra -Werror -Iinclude -I.build
 ARM=$(COMMON) -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -Os -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables
-SRC=beau.cpp .build/model.inc $(DSP)/voice.hpp $(DSP)/body.inc include/distingnt/api.h Makefile
+SRC=beau.cpp cello_body.hpp .build/model.inc $(DSP)/voice.hpp $(DSP)/body.inc include/distingnt/api.h Makefile
 .PHONY: all inspect
 all: .build/BEAU.o .build/BEAU.dylib
 .build/model.inc: $(DSP)/export.py $(DSP)/checkpoints/selected.* $(DSP)/locked.sha256 $(DSP)/voice.hpp $(DSP)/body.inc
@@ -41,9 +41,8 @@ emulate: .build/replay.elf .build/native
 
 .PHONY: evidence
 evidence: all sanitize check emulate
-	python3 -B demo.py
-	mkdir -p builds
-	cp .build/BEAU.o .build/BEAU.dylib builds/
-	$(MAKE) inspect > builds/inspection.txt
-	arm-none-eabi-size builds/BEAU.o
-	shasum -a 256 builds/BEAU.o builds/BEAU.dylib > builds/SHA256SUMS
+	mkdir -p .build/evidence
+	cp .build/BEAU.o .build/BEAU.dylib .build/evidence/
+	$(MAKE) inspect > .build/evidence/inspection.txt
+	arm-none-eabi-size .build/evidence/BEAU.o
+	cd .build/evidence && shasum -a 256 BEAU.o BEAU.dylib > SHA256SUMS

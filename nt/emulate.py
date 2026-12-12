@@ -13,7 +13,7 @@ entry=int(re.search(r'^(\w+) T play$',symbols,re.M)[1],16)
 stop,buffer=0x80000,0x20010000
 
 
-def run(blocks,count=False):
+def run(blocks,body,count=False):
     cpu=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
     cpu.ctl_set_cpu_model(reg.UC_CPU_ARM_CORTEX_M7)
     cpu.reg_write(reg.UC_ARM_REG_C1_C0_2,0xf<<20)
@@ -25,6 +25,7 @@ def run(blocks,count=False):
     cpu.reg_write(reg.UC_ARM_REG_LR,stop|1)
     cpu.reg_write(reg.UC_ARM_REG_R0,buffer)
     cpu.reg_write(reg.UC_ARM_REG_R1,blocks)
+    cpu.reg_write(reg.UC_ARM_REG_R2,body)
     instructions=0
     def hook(*_):
         nonlocal instructions
@@ -40,14 +41,17 @@ def run(blocks,count=False):
     return array('f',cpu.mem_read(buffer,blocks*256))
 
 
-actual=run(620)
-expected=array('f',(build/'native.f32').read_bytes())
-assert len(actual)==len(expected)==620*64
-print('M7 instructions per frame (second callback)',(run(2,True)-run(1,True))/64)
-for i,j in [(0,140),(140,310),(310,480),(480,600)]:
-    diff=[a-b for a,b in zip(actual[i*64:j*64],expected[i*64:j*64])]
-    error=math.sqrt(sum(x*x for x in diff)/len(diff))
-    rms=math.sqrt(sum(x*x for x in actual[i*64:j*64])/len(diff))
-    print(i,j,'RMS V',rms,'difference RMS',error,'peak',max(map(abs,diff)))
-    assert .02<rms<3 and error<.01
-assert max(map(abs,actual))<5 and not any(actual[600*64:])
+for body, args in [(0, []), (100, ['wet'])]:
+    actual=run(620,body)
+    expected=array('f',subprocess.check_output([build/'native', *args]))
+    assert len(actual)==len(expected)==620*64
+    print('Cello Body',body,'M7 instructions/frame (second callback)',
+          (run(2,body,True)-run(1,body,True))/64)
+    assert actual == expected
+    assert all(math.isfinite(x) and abs(x)<=5 for x in actual)
+    assert not any(actual[600*64:])
+    if body == 0:
+        dry = actual
+    else:
+        assert actual != dry
+    print('Matched', len(actual), 'samples exactly; peak V', max(map(abs,actual)))

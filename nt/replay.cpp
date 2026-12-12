@@ -7,14 +7,14 @@ extern "C" int *__errno() {
 #endif
 const _NT_globals NT_globals = {48000, 64, nullptr, 0, 0, 0};
 
-extern "C" uint32_t play(float *output, unsigned blocks) {
+extern "C" uint32_t play(float *output, unsigned blocks, unsigned bodyMix) {
     auto *f = reinterpret_cast<const _NT_factory *>(pluginEntry(kNT_selector_factoryInfo, 0));
     _NT_algorithmRequirements req{};
     f->calculateRequirements(req, nullptr);
     alignas(8) static uint8_t memory[8192];
     static float buses[64 * 64];
-    int16_t v[7] = {100, 350, 80, 1, 1, 13, 1};
-    if (!req.sram || req.sram > sizeof memory || req.numParameters != 7)
+    const int16_t v[8] = {100, 350, 80, 1, 1, 13, 1, static_cast<int16_t>(bodyMix)};
+    if (!req.sram || req.sram > sizeof memory || req.numParameters != 8)
         return 0;
     auto a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
     a->v = v;
@@ -38,9 +38,9 @@ extern "C" uint32_t play(float *output, unsigned blocks) {
 }
 #ifdef HOST
 #include <cstdio>
-int main() {
+int main(int argc, char **) {
     static float buffer[620 * 64];
-    if (!play(buffer, 620))
+    if (!play(buffer, 620, argc > 1 ? 100 : 0))
         return 1;
     std::fwrite(buffer, sizeof(buffer), 1, stdout);
 }

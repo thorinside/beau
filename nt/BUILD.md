@@ -1,5 +1,44 @@
 # Local build and evidence
 
+## Cello Body prototype
+
+From `nt/`, use Apple Clang, Arm GNU 15.3, Python with NumPy and Make:
+
+```sh
+make all check sanitize inspect
+uv venv .build/env
+uv pip install --python .build/env/bin/python unicorn==2.1.4
+make emulate
+```
+
+The replay exercises both 0% and 100% Cello Body. `make evidence` copies
+prototype objects to `.build/evidence`; it does not replace the archived
+checkpoint binaries or audition.
+
+The prototype preserves the seven original parameter indices and appends
+Cello Body (index 7, default zero) on the Bow page. It retains the BEAU
+GUID; it is an alternative build, not a second factory to load alongside
+the original. It adds four fixed, damped bandpasses at 99, 157, 181 and
+211 Hz on the output of the existing voice, before host-rate interpolation.
+The locked 89-pole radiation and bridge feedback are unchanged. Bypass
+stops the extra filters, not the original body.
+
+The isolated impulse test checks a peak around 181 Hz, negligible DC and
+a decaying tail. Host checks cover active bypass, output and pitch bounds,
+32/128-frame identity with coloration on, a 40-second repeated bow with
+extreme CV and alternating pressure, release and panic. ASan/UBSan and
+44.1/48/96 kHz host tests passed. Each replay matched all 39,680 desktop
+samples exactly. The bypassed replay also matched the rebuilt `c2bcfde`
+checkpoint byte for byte (`cmp` of the two `nt/.build/native.f32` files).
+
+ARM inspection passed with the same import set as the checkpoint, including
+neither `log2f` nor `exp2f`. The prototype object is 16,720 bytes and requests
+5,392 bytes of instance SRAM (+36), with no static BSS. Cortex-M7 replay
+counted 2,791 instructions/frame bypassed and 2,907 enabled on the second
+64-frame callback. These are not hardware CPU or loader measurements.
+
+## Original checkpoint evidence
+
 The [player guide](README.md) covers the mappings. The [student report](../experiments/cello/student/README.md)
 covers the fit. The checked-in [Cortex-M7 object](builds/BEAU.o) and
 [Apple silicon library](builds/BEAU.dylib) are local development builds.
@@ -14,21 +53,12 @@ verified. Neal reported good sound on the NT with two sequencers using
 available for a checksum comparison. The checks below do not exercise the
 firmware loader, Rack or nt_emu.
 
-Use Apple Clang, Arm GNU 15.3, Python with NumPy, FFmpeg and Make. The
-two builds use C++20, strict warnings, PIC, no exceptions or RTTI and
-disabled floating-point contraction. On macOS run from this directory
+To reproduce these archived results, check out `c2bcfde` in a separate
+worktree and use the same build commands. `python3 -B demo.py` also needs
+FFmpeg. Both versions build with strict warnings, C++20, PIC, no exceptions
+or RTTI, and disabled floating-point contraction.
 
-```sh
-make all check sanitize inspect
-uv venv .build/env
-uv pip install --python .build/env/bin/python unicorn==2.1.4
-make emulate
-python3 -B demo.py
-```
-
-The default build writes to `.build`. Use `make evidence` to refresh the
-two build copies and hashes after setting up Unicorn. The [test log](builds/results.txt)
-starts with the sanitizer run. Subsequent callbacks were measured in
+The archived [test log](builds/results.txt) starts with the sanitizer run. Subsequent callbacks were measured in
 the dynamic library. [Object inspection](builds/inspection.txt) shows
 ELF32 little-endian ARM REL and exported pluginEntry. The loader must
 provide NT_globals and resolve PIC addressing plus memset, sinf and

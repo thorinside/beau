@@ -35,21 +35,23 @@ inline float log2(float x) noexcept {
 #define std beau_std
 #include "../experiments/cello/student/voice.hpp"
 #undef std
+#include "cello_body.hpp"
 
 namespace {
 using namespace beau;
 constexpr Model model = {
 #include "model.inc"
 };
-enum Param { Player, Stroke, Level, Channel, CV, Output, Mode, Count };
+enum Param { Player, Stroke, Level, Channel, CV, Output, Mode, BodyMix, Count };
 constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
                                         {"Level", 0, 100, 80, kNT_unitPercent, 0, nullptr},
                                         {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
-                                            NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output", 1, 13)};
+                                            NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output", 1, 13)
+                                        {"Cello Body", 0, 100, 0, kNT_unitPercent, 0, nullptr}};
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
-constexpr uint8_t performance[] = {Player, Stroke, Level};
+constexpr uint8_t performance[] = {Player, Stroke, Level, BodyMix};
 constexpr uint8_t route[] = {Channel, CV, Output, Mode};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route}};
@@ -85,6 +87,7 @@ struct Keys {
 
 struct Performance {
     Voice voice;
+    CelloBody bodyColor;
     Keys keys;
     Controls c{};
     int current = -1;
@@ -223,6 +226,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
     const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
     float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
     float level = bound(a->v[Level] * .01f, 0, 1);
+    float bodyMix = bound(a->v[BodyMix] * .01f, 0, 1);
     int ms = int(bound(a->v[Stroke], 350, 5000));
     float ratio = fs / bound(NT_globals.sampleRate, 32000, 192000);
     for (int i = 0; i < n; i++) {
@@ -231,7 +235,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         p.clock += ratio;
         for (int j = 0; j < 2 && p.clock >= 1; j++) {
             p.old = p.next;
-            p.next = p.tick(ms, amount, level);
+            p.next = p.bodyColor.step(p.tick(ms, amount, level), bodyMix);
             p.clock -= 1;
         }
         float y = mix(p.old, p.next, p.clock);
