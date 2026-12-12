@@ -2,6 +2,8 @@
 from pathlib import Path
 from array import array
 import math
+import ctypes
+import struct
 import subprocess
 import re
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
@@ -13,7 +15,22 @@ entry=int(re.search(r'^(\w+) T play$',symbols,re.M)[1],16)
 stop,buffer=0x80000,0x20010000
 
 
-def run(blocks,profile,count=False):
+# Re-run a divergent phrase with the native sine function to distinguish
+# library rounding from any other difference in the compiled voice.
+host_sin = ctypes.CDLL(None).sinf
+host_sin.argtypes = [ctypes.c_float]
+host_sin.restype = ctypes.c_float
+
+
+def native_sine(cpu, pc, size, data):
+    bits = cpu.reg_read(reg.UC_ARM_REG_S0)
+    value = struct.unpack('f', struct.pack('I', bits))[0]
+    result = struct.unpack('I', struct.pack('f', host_sin(value)))[0]
+    cpu.reg_write(reg.UC_ARM_REG_S0, result)
+    cpu.reg_write(reg.UC_ARM_REG_PC, cpu.reg_read(reg.UC_ARM_REG_LR))
+
+
+def run(blocks,profile,count=False,match_sine=False):
     cpu=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
     cpu.ctl_set_cpu_model(reg.UC_CPU_ARM_CORTEX_M7)
     cpu.reg_write(reg.UC_ARM_REG_C1_C0_2,0xf<<20)
@@ -27,6 +44,9 @@ def run(blocks,profile,count=False):
     cpu.reg_write(reg.UC_ARM_REG_R1,blocks)
     cpu.reg_write(reg.UC_ARM_REG_R2,profile)
     instructions=0
+    if match_sine:
+        addr = int(re.search(r'^(\w+) T sinf$', symbols, re.M)[1], 16)
+        cpu.hook_add(UC_HOOK_CODE, native_sine, begin=addr, end=addr)
     def hook(*_):
         nonlocal instructions
         instructions+=1
@@ -42,7 +62,7 @@ def run(blocks,profile,count=False):
 
 
 previous=[]
-for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed', 'gate', 'vibrato']):
+for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed', 'gate', 'vibrato', 'attack']):
     actual=run(620,profile)
     args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))
@@ -50,12 +70,14 @@ for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image', 'timed',
     start = {'sweep': 8, 'timed': 5, 'gate': 5}.get(name, 1)
     print(name,'M7 instructions/frame (automated or steady callback)',
           (run(start+1,profile,True)-run(start,profile,True))/64)
-    if name in ('timed', 'vibrato'):
-        # Both phrases expose a host/newlib sinf rounding difference.
+    if name in ('timed', 'vibrato', 'attack'):
+        # The attack phrase has a quieter reference during the pressure ramp.
         # Bound both individual peaks and total error relative to the reference.
         error = [a - b for a, b in zip(actual, expected)]
         residual = sum(e * e for e in error) / sum(b * b for b in expected)
-        assert max(map(abs, error)) < .0002 and residual < 10 ** (-85 / 10)
+        limit_db = -80 if name == 'attack' else -85
+        assert max(map(abs, error)) < .0002 and residual < 10 ** (limit_db / 10)
+        assert run(620, profile, match_sine=True).tobytes() == expected.tobytes()
         print(name, 'peak error (V)', max(map(abs, error)), 'relative power', residual)
     else:
         assert actual.tobytes() == expected.tobytes()

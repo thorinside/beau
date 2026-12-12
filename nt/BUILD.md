@@ -16,9 +16,12 @@ native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
 Vibrato Delay, Fade, Depth, CC and CV append plug-in indices 21–25.
-The build verifies the locked model, then applies `vibrato.patch` to a
-generated header in `.build`. Only the onset envelope moves into the NT
-performance code. Its clock advances at 3 kHz up to four seconds, even
+Attack uses index 26. The build verifies the locked model, then applies
+`performance.patch` to produce a header in `.build`. As bow contact
+builds, the voice transfers excitation from friction noise to the
+periodic string and ramps the load seen by the hand. Attack follows
+note time across joined strokes. The vibrato envelope restarts at each
+turn and advances at 3 kHz up to four seconds, even
 when the held bow stops advancing its reference envelope at two seconds.
 The original seven native replays and MIDI demo matched `3ce91b3`
 byte for byte at the new controls' defaults.
@@ -66,16 +69,18 @@ checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
 samples each in dry, 50%, automated 50%, body-only, automated stereo
-and gate-duration CV setups. The ARM instance requests 5,616 bytes of SRAM.
+and gate-duration CV setups. The ARM instance requests 5,632 bytes of SRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
 The vibrato replay exercises a zero delay, 90 ms fade, CC16 and depth
-CV at maximum Cello Body. The ARM and desktop sine functions round
-differently on these phrases. Substituting the desktop `sinf` in the
-emulator produced an exact match. With the original libraries, peak
+CV at maximum Cello Body. The attack replay uses a 500 ms pressure ramp.
+The ARM and desktop sine functions round differently on these phrases.
+Each requires a bit-exact second pass with the desktop `sinf`.
+With the original libraries, peak
 and relative errors were 0.146 mV and −89.34 dB for timed CV, and
-0.104 mV and −92.57 dB for vibrato. Both cases require peak error below
-0.2 mV and relative error below −85 dB.
+0.104 mV and −92.57 dB for vibrato. Attack measured 0.085 mV and
+−82.23 dB. All require peak error below 0.2 mV and relative error below
+−85 dB (−80 dB for the quieter attack phrase).
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

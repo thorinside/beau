@@ -7,8 +7,8 @@ all: .build/bow.o .build/BEAU.dylib
 .build/model.inc: $(DSP)/export.py $(DSP)/checkpoints/selected.* $(DSP)/locked.sha256 $(DSP)/voice.hpp $(DSP)/body.inc
 	mkdir -p .build
 	python3 -B $(DSP)/export.py
-.build/nt_voice.hpp: .build/model.inc vibrato.patch
-	patch -s -F 0 -o $@ $(DSP)/voice.hpp < vibrato.patch
+.build/nt_voice.hpp: .build/model.inc performance.patch Makefile
+	patch -s -F 0 -o $@ $(DSP)/voice.hpp < performance.patch
 .build/bow.o: $(SRC)
 	arm-none-eabi-g++ $(ARM) -fstack-usage -c beau.cpp -o $@
 .build/BEAU.dylib: $(SRC)

@@ -45,7 +45,8 @@ constexpr Model model = {
 enum Param {
     Player, Stroke, Level, Channel, CV, OutputA, ModeA, BodyMix,
     BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation,
-    PitchInput, GateInput, StrokeType, VibratoDelay, VibratoFade, VibratoDepth, VibratoCC, VibratoCV, Count
+    PitchInput, GateInput, StrokeType, VibratoDelay, VibratoFade, VibratoDepth, VibratoCC, VibratoCV,
+    Attack, Count
 };
 constexpr const char *playbackNames[] = {"Separate", "Stereo"};
 constexpr const char *strokeTypes[] = {"Stroke", "Gate"};
@@ -73,9 +74,10 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"Vibrato Depth", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Vibrato CC", 0, 119, 1, kNT_unitHasStrings, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Vibrato CV", 0, 0)
+                                        {"Attack", 0, 2000, 0, kNT_unitMs, 0, nullptr}
 };
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
-constexpr uint8_t performance[] = {Player, StrokeType, Stroke, VibratoDelay, VibratoFade, VibratoDepth, Level};
+constexpr uint8_t performance[] = {Player, StrokeType, Stroke, Attack, VibratoDelay, VibratoFade, VibratoDepth, Level};
 constexpr uint8_t route[] = {PitchInput, GateInput, Channel, CV, VibratoCC, VibratoCV,
                              Playback, Separation, OutputA, ModeA, OutputB, ModeB};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
@@ -133,6 +135,7 @@ struct Performance {
     float gain = 0, player = 1, expression = 1, bend = 0, point = 0, pressure = 0;
     float vibratoScale = 1, vibratoDelay = 0, vibratoFade = 0;
     int vibratoFrame = 0;
+    int attackMs = 0, attackFrames = 0, noteFrame = 0;
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
     float base = 0, lastNote = -1, velocity = 0, clock = 0;
     CelloBody::Sample old{}, next{};
@@ -177,6 +180,8 @@ struct Performance {
     }
     void begin(int ms, bool joined) {
         if (!joined) {
+            attackFrames = 48 * attackMs;
+            noteFrame = 0;
             current = keys.wanted;
             velocity = keys.velocity[current] / 127.f;
             smoothedBend = bend;
@@ -238,6 +243,7 @@ struct Performance {
             c.speed = .17f;
             c.weight = (base < 140 ? .871f : base >= 190 ? .74f : .65f) * (1 + .26f * pressure);
             c.player = smoothedPlayer;
+            c.contact = noteFrame < attackFrames ? smooth((noteFrame + 8.f) / attackFrames) : 1.f;
             // The held bow freezes its reference envelope at 2 s. Let the
             // vibrato clock run through the longest delay plus fade (4 s).
             const float elapsed = (vibratoFrame + 8) / fs - vibratoDelay;
@@ -246,6 +252,8 @@ struct Performance {
             if (vibratoFrame < 4 * fs)
                 vibratoFrame += 16;
         }
+        if (noteFrame < attackFrames)
+            ++noteFrame;
         float y = voice.sample(model, c) * (gain * smoothedLevel * (.25f + .75f * velocity));
         return bound(y * 5, -5, 5);
     }
@@ -329,6 +337,7 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         return v < p.min ? int(p.min) : v > p.max ? int(p.max) : v;
     };
     const float bodyMix = read(BodyMix) * .01f;
+    p.attackMs = read(Attack);
     const float *vibratoCV = input(VibratoCV);
     const float vibratoBase = read(VibratoDepth) * .01f * p.vibratoScale;
     p.vibratoDelay = read(VibratoDelay) / 1000.f;

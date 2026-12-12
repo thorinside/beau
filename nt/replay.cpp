@@ -16,7 +16,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     f->calculateRequirements(req, nullptr);
     alignas(8) static uint8_t memory[8192];
     static float buses[64 * 64];
-    int16_t v[26];
+    int16_t v[27];
     if (!req.sram || req.sram > sizeof memory || req.numParameters != sizeof(v) / sizeof(*v))
         return 0;
     auto a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
@@ -46,6 +46,8 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
         v[25] = 1;
         f->midiMessage(a, 0xb0, 16, 100);
     }
+    if (profile == 8)
+        v[26] = 500;
     const int outputBus = (v[14] ? v[14] : v[5]) - 1;
     f->midiMessage(a, 0x90, 50, 105);
     for (unsigned b = 0; b < blocks; b++) {
@@ -94,6 +96,7 @@ int main(int argc, char **argv) {
         case 't': profile = 5; break;
         case 'g': profile = 6; break;
         case 'v': profile = 7; break;
+        case 'a': profile = 8; break;
         default: profile = 1; break;
         }
     }

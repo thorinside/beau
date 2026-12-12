@@ -18,6 +18,7 @@ clear notes, pedals and expression immediately.
 | Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
 | Stroke Type | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
 | Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. Greyed out in Gate mode. |
+| Attack | 0 ms | 0–2000 ms of extra time for bow pressure to build on a new note. Zero keeps the original attack. |
 | Vibrato Delay | 105 ms | Wait 0–2000 ms after each stroke starts. |
 | Vibrato Fade | 230 ms | Take 0–2000 ms to reach the selected depth. Zero starts at full depth after the delay. |
 | Vibrato Depth | 100% | 0–100% of the player's natural vibrato. |
@@ -31,6 +32,15 @@ clear notes, pedals and expression immediately.
 | Separation | 33% | Stereo width, 0–100%. Greyed out in Separate, with the last value retained. |
 | Output A | 13 | First bus, 1–64, with its own Add or Replace mode. |
 | Output B | None | Optional second bus, 1–64, with its own Add or Replace mode. |
+
+## Bow attack
+
+Try **Attack** at 500 ms on a sustained D3. The bow brushes the string
+before the pitched tone takes over. Longer settings keep that scratchy
+texture audible for longer. The pressure builds toward the level set by
+the player and CC74. Attack is captured at note start, including a new
+gate. Bow reversals and pitch changes under a held CV gate continue the
+same attack. Short notes can end before full pressure is reached.
 
 ## Vibrato
 

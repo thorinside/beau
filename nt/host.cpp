@@ -29,7 +29,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[26]{};
+    int16_t v[27]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -45,12 +45,13 @@ struct Host {
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
         constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100,
-                                        0, 0, 0, 33, 0, 0, 0, 105, 230, 100, 1, 0};
+                                        0, 0, 0, 33, 0, 0, 0, 105, 230, 100, 1, 0, 0};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
         assert(a->parameters[7].unit == kNT_unitHasStrings && a->parameters[7].max == 800);
         assert(a->parameterPages->numPages == 3);
         const auto &bow = a->parameterPages->pages[0];
-        constexpr uint8_t bowParams[] = {0, 20, 1, 21, 22, 23, 2};
+        constexpr uint8_t bowParams[] = {0, 20, 1, 26, 21, 22, 23, 2};
+        assert(!std::strcmp(a->parameters[26].name, "Attack") && a->parameters[26].max == 2000);
         assert(std::equal(bow.params, bow.params + bow.numParams, std::begin(bowParams), std::end(bowParams)));
         const char *names[] = {"Vibrato Delay", "Vibrato Fade", "Vibrato Depth", "Vibrato CC", "Vibrato CV"};
         const int limits[] = {2000, 2000, 100, 119, 64};
@@ -405,6 +406,50 @@ void checkVibrato() {
     assert(bowCV(held, 2 * RATE, 0, 5) == bowCV(reference, 2 * RATE, 0, 5));
     assert(bowCV(held, 3 * RATE, 0, 5) != bowCV(reference, 3 * RATE, 0, 5));
     puts("Vibrato onset, fade, depth, low register, CC routing and depth CV passed");
+}
+
+void checkAttack() {
+    Host fast, slow;
+    slow.set(26, 1000);
+    for (Host *h : {&fast, &slow}) {
+        h->set(1, 350);
+        h->set(23, 0);
+        h->on(50);
+    }
+    auto normal = fast.render(2 * RATE), longNote = slow.render(2 * RATE);
+    // Compare the energy that does not repeat one D3 period later.
+    // A simple volume fade would leave this ratio unchanged.
+    auto texture = [](const Audio &x, int ms) {
+        const int lag = int(RATE / 146.83 + .5);
+        double energy = 0, noise = 0;
+        for (int i = ms * RATE / 1000; i < (ms + 60) * RATE / 1000; ++i) {
+            const double delta = x[i] - x[i - lag];
+            noise += delta * delta;
+            energy += x[i] * x[i];
+        }
+        assert(energy > 0);
+        return noise / energy;
+    };
+    assert(texture(longNote, 130) > 2 * texture(normal, 130));
+    // Several turns later the bow is fully engaged.
+    assert(texture(longNote, 1540) < texture(longNote, 130));
+    assert(std::abs(pitch(longNote) - 146.83f) < 2.f);
+
+    Host held, edited;
+    for (Host *h : {&held, &edited}) {
+        h->set(19, 64);
+        h->set(20, 1);
+        h->set(26, 2000);
+    }
+    assert(bowCV(held, 4096, 0, 5, 32) == bowCV(edited, 4096, 0, 5, 128));
+    edited.set(26, 0);
+    assert(bowCV(held, RATE, 0, 5) == bowCV(edited, RATE, 0, 5));
+    for (Host *h : {&held, &edited})
+        bowCV(*h, 8192, 0, 0);
+    assert(bowCV(held, 8192, 0, 5) != bowCV(edited, 8192, 0, 5));
+    held.cc(123, 0);
+    assert(!peak(bowCV(held, 1024, 0, 5)));
+    puts("Attack texture, sustained turns, gate retrigger and panic passed");
 }
 
 void checkBodyOutput() {
@@ -783,6 +828,7 @@ int main() {
     check();
     checkBowCV();
     checkVibrato();
+    checkAttack();
     checkBodyOutput();
     checkPlayback();
     checkBody();
