@@ -14,12 +14,19 @@
 #define RATE 48000
 #endif
 const _NT_globals NT_globals = {RATE, 128, nullptr, 0, 0, 0};
+static bool separationGray;
+int32_t NT_algorithmIndex(const _NT_algorithm *) { return 3; }
+uint32_t NT_parameterOffset() { return 1; }
+void NT_setParameterGrayedOut(uint32_t slot, uint32_t parameter, bool gray) {
+    assert(slot == 3 && parameter == 18);
+    separationGray = gray;
+}
 using Audio = std::vector<float>;
 struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[16]{};
+    int16_t v[18]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -34,15 +41,23 @@ struct Host {
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
-        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100, 0, 0};
+        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100, 0, 0, 0, 33};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
         assert(a->parameters[7].max == 400);
         assert(a->parameterPages->numPages == 3);
         const auto &routing = a->parameterPages->pages[1];
-        constexpr uint8_t routes[] = {3, 4, 5, 6, 14, 15};
+        constexpr uint8_t routes[] = {3, 4, 16, 17, 5, 6, 14, 15};
         assert(std::equal(routing.params, routing.params + routing.numParams, std::begin(routes), std::end(routes)));
         assert(a->parameters[14].unit == kNT_unitAudioOutput && a->parameters[14].min == 0 &&
                a->parameters[14].max == kNT_lastBus && a->parameters[15].unit == kNT_unitOutputMode);
+        assert(std::strcmp(a->parameters[5].name, "Output A") == 0);
+        assert(std::strcmp(a->parameters[14].name, "Output B") == 0);
+        const auto &playback = a->parameters[16];
+        assert(playback.unit == kNT_unitEnum && playback.min == 0 && playback.max == 1);
+        assert(std::strcmp(playback.enumStrings[0], "Separate") == 0);
+        assert(std::strcmp(playback.enumStrings[1], "Stereo") == 0);
+        assert(a->parameters[17].unit == kNT_unitPercent && a->parameters[17].min == 0 &&
+               a->parameters[17].max == 100);
         const auto &page = a->parameterPages->pages[2];
         constexpr uint8_t indices[] = {7, 8, 9, 10, 11, 12, 13};
         assert(std::strcmp(page.name, "Resonator") == 0);
@@ -258,6 +273,57 @@ void checkBodyOutput() {
     split.f->step(split.a, buses, frames / 4);
     for (int i = 18 * frames; i < 20 * frames; ++i)
         assert(buses[i] == 0);
+}
+
+void checkPlayback() {
+    Host stems, stereo;
+    for (Host *h : {&stems, &stereo}) {
+        h->set(5, 19);
+        h->set(14, 20);
+        h->set(7, 400);
+        h->on(43);
+    }
+    constexpr int frames = 64;
+    float reference[64 * frames], outputs[64 * frames];
+    separationGray = false;
+    auto checkWidth = [&](float expectedWidth) {
+        // Ten blocks exceed the longest fade (512 host samples at 96 kHz).
+        for (int block = 0; block < 10; ++block) {
+            std::fill_n(reference, std::size(reference), 0.f);
+            std::fill_n(outputs, std::size(outputs), 0.f);
+            stems.f->step(stems.a, reference, frames / 4);
+            stereo.f->step(stereo.a, outputs, frames / 4);
+            for (int i = 0; i < frames; ++i) {
+                float string = reference[18 * frames + i], body = reference[19 * frames + i];
+                float left = outputs[18 * frames + i], right = outputs[19 * frames + i];
+                assert(std::abs((left + right) - (string + body)) < 1e-5f);
+                if (block == 0 && i == 0 && expectedWidth == .33f)
+                    assert(std::abs(left - string) <= std::abs(body - string) * .003f + 1e-6f);
+                if (block != 9)
+                    continue;
+                assert(std::abs((left - right) - expectedWidth * (string - body)) < 1e-5f);
+                if (expectedWidth == 0) assert(left == right);
+                if (expectedWidth == 1) assert(left == string && right == body);
+            }
+        }
+    };
+    checkWidth(1);
+    assert(separationGray);
+    stereo.set(16, 1);
+    assert(!separationGray);
+    checkWidth(.33f);
+    stereo.set(17, 0);
+    checkWidth(0);
+    stereo.set(17, 100);
+    checkWidth(1);
+    stereo.set(17, 50);
+    checkWidth(.5f);
+    stereo.set(16, 0);
+    assert(separationGray && stereo.v[17] == 50);
+    checkWidth(1);
+    stereo.set(16, 1);
+    assert(!separationGray);
+    checkWidth(.5f);
 }
 
 void checkBody() {
@@ -480,6 +546,7 @@ void demo() {
 int main() {
     check();
     checkBodyOutput();
+    checkPlayback();
     checkBody();
     if (RATE == 48000)
         demo();

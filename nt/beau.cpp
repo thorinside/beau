@@ -43,15 +43,16 @@ constexpr Model model = {
 #include "model.inc"
 };
 enum Param {
-    Player, Stroke, Level, Channel, CV, Output, Mode, BodyMix,
-    BodyTune, BodyQ, Body99, Body157, Body181, Body211, BodyOutput, BodyMode, Count
+    Player, Stroke, Level, Channel, CV, OutputA, ModeA, BodyMix,
+    BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation, Count
 };
+constexpr const char *playbackNames[] = {"Separate", "Stereo"};
 constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
                                         {"Level", 0, 100, 80, kNT_unitPercent, 0, nullptr},
                                         {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
-                                            NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output", 1, 13)
+                                        NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output A", 1, 13)
                                         {"Cello Body", 0, 400, 0, kNT_unitPercent, 0, nullptr},
                                         {"Body Tuning", 75, 125, 100, kNT_unitPercent, 0, nullptr},
                                         {"Body Q", 50, 150, 50, kNT_unitPercent, 0, nullptr},
@@ -59,11 +60,13 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"157 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"181 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"211 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
-                                        NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Body Output", 0, 0)
+                                        NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output B", 0, 0)
+                                        {"Playback mode", 0, 1, 0, kNT_unitEnum, 0, playbackNames},
+                                        {"Separation", 0, 100, 33, kNT_unitPercent, 0, nullptr}
 };
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
 constexpr uint8_t performance[] = {Player, Stroke, Level};
-constexpr uint8_t route[] = {Channel, CV, Output, Mode, BodyOutput, BodyMode};
+constexpr uint8_t route[] = {Channel, CV, Playback, Separation, OutputA, ModeA, OutputB, ModeB};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route},
@@ -108,6 +111,7 @@ struct Performance {
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
     float base = 0, velocity = 0, clock = 0;
     CelloBody::Sample old{}, next{};
+    float crossfeed = -1.f; // Initialize from the preset on the first block.
     bool turn = false;
     int duration = 0;
     void cc(int which, int value) {
@@ -229,18 +233,21 @@ void midi(_NT_algorithm *a, uint8_t status, uint8_t key, uint8_t value) {
         break;
     }
 }
+void updateSeparationUi(_NT_algorithm *a) {
+    const int slot = NT_algorithmIndex(a);
+    if (slot >= 0)
+        NT_setParameterGrayedOut(slot, Separation + NT_parameterOffset(), a->v[Playback] != 1);
+}
 void step(_NT_algorithm *a, float *bus, int blocks) {
     if (blocks <= 0 || uint32_t(blocks) > NT_globals.maxFramesPerStep / 4)
         return;
-    const int n = blocks * 4, output = a->v[Output], cv = a->v[CV];
-    if (output < 1 || output > kNT_lastBus)
+    const int n = blocks * 4, busA = a->v[OutputA], busB = a->v[OutputB], cv = a->v[CV];
+    if (busA < 1 || busA > kNT_lastBus)
         return;
     auto &p = static_cast<Instrument *>(a)->p;
-    float *out = bus + (output - 1) * n;
-    const int bodyBus = a->v[BodyOutput];
-    // A shared destination gets the original mix once, under the main output mode.
-    const bool split = bodyBus > 0 && bodyBus <= kNT_lastBus && bodyBus != output;
-    float *bodyOut = split ? bus + (bodyBus - 1) * n : nullptr;
+    float *outA = bus + (busA - 1) * n;
+    const bool pair = busB > 0 && busB <= kNT_lastBus && busB != busA;
+    float *outB = pair ? bus + (busB - 1) * n : nullptr;
     const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
     float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
     float level = bound(a->v[Level] * .01f, 0, 1);
@@ -250,6 +257,11 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         return v < p.min ? int(p.min) : v > p.max ? int(p.max) : v;
     };
     const float bodyMix = read(BodyMix) * .01f;
+    const float target = a->v[Playback] == 1 ? (100 - read(Separation)) * .005f : 0.f;
+    if (p.crossfeed < 0)
+        updateSeparationUi(a);
+    if (p.crossfeed < 0 || !pair)
+        p.crossfeed = target;
     const CelloBody::Settings body = {read(BodyTune), read(BodyQ),
                                      {read(Body99), read(Body157), read(Body181), read(Body211)}};
     int ms = int(bound(a->v[Stroke], 350, 5000));
@@ -263,11 +275,20 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
             p.next = p.bodyColor.step(p.tick(ms, amount, level), bodyMix, body);
             p.clock -= 1;
         }
-        const float y = split ? mix(p.old.dry, p.next.dry, p.clock)
-                              : mix(p.old.mixed, p.next.mixed, p.clock);
-        out[i] = (a->v[Mode] ? 0 : out[i]) + y;
-        if (split)
-            bodyOut[i] = (a->v[BodyMode] ? 0 : bodyOut[i]) + mix(p.old.body, p.next.body, p.clock);
+        if (!pair) {
+            // An absent or shared B keeps the original peak-protected mono mix.
+            outA[i] = (a->v[ModeA] ? 0 : outA[i]) + mix(p.old.mixed, p.next.mixed, p.clock);
+            continue;
+        }
+        const float string = mix(p.old.dry, p.next.dry, p.clock);
+        const float resonator = mix(p.old.body, p.next.body, p.clock);
+        // A full width sweep takes 256 internal samples. Both weights sum to one.
+        p.crossfeed = CelloBody::ramp(p.crossfeed, target, ratio / 512.f);
+        const float direct = 1.f - p.crossfeed;
+        const float left = direct * string + p.crossfeed * resonator;
+        const float right = direct * resonator + p.crossfeed * string;
+        outA[i] = (a->v[ModeA] ? 0 : outA[i]) + left;
+        outB[i] = (a->v[ModeB] ? 0 : outB[i]) + right;
     }
 }
 constexpr _NT_factory makeFactory() {
@@ -289,6 +310,8 @@ constexpr _NT_factory makeFactory() {
     f.parameterChanged = [](_NT_algorithm *a, int index) {
         if (index == Channel)
             panic(a);
+        if (index == Playback)
+            updateSeparationUi(a);
     };
     f.step = step;
     f.midiRealtime = realtime;

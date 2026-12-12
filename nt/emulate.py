@@ -42,7 +42,7 @@ def run(blocks,profile,count=False):
 
 
 previous=[]
-for profile, name in enumerate(['dry', 'wet', 'sweep', 'body']):
+for profile, name in enumerate(['dry', 'wet', 'sweep', 'body', 'image']):
     actual=run(620,profile)
     args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))

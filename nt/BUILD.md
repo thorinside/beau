@@ -15,8 +15,13 @@ The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-Body Output and its mode append plug-in indices 14 and 15. The first
-14 indices and BEAU GUID are preserved. With Body Output at None, 60
+Playback mode and Separation append plug-in indices 16 and 17. Output A
+and B retain the original Output and Body Output indices 5 and 14, with
+their modes at 6 and 15. The default Separate mode preserves existing
+two-bus presets. The NT UI uses `NT_algorithmIndex`, `NT_parameterOffset`
+and `NT_setParameterGrayedOut` for the Separation control.
+
+With Output B at None, 60
 renders matched `7513839` byte for byte across MIDI 43/50/54/60, mixes
 0/50/100/250/400% and Q 50/100/150%. The split taps the scaled resonator
 before the combined peak limiter. Dry, body and combined samples share
@@ -35,10 +40,12 @@ malformed values, decay and panic. They check the rounded coefficients for
 stability at all 5,151 tuning/Q combinations. They also verify the 4×
 contribution at moderate levels and drive a resonant sine into the soft
 knee. Split tests cover live route changes, shared and invalid buses,
-independent Add/Replace modes, recombination, tails and panic. ASan/UBSan
+independent Add/Replace modes, recombination, tails and panic. Playback
+checks cover width endpoints, intermediate balances, sum preservation,
+mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
-samples each in dry, 400%, automated 400% and body-only setups.
-The ARM instance requests 5,576 bytes of SRAM.
+samples each in dry, 400%, automated 400%, body-only and automated stereo
+setups. The ARM instance requests 5,580 bytes of SRAM.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

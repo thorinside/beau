@@ -6,6 +6,9 @@ extern "C" int *__errno() {
 }
 #endif
 const _NT_globals NT_globals = {48000, 64, nullptr, 0, 0, 0};
+int32_t NT_algorithmIndex(const _NT_algorithm *) { return 0; }
+uint32_t NT_parameterOffset() { return 1; }
+void NT_setParameterGrayedOut(uint32_t, uint32_t, bool) {}
 
 extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     auto *f = reinterpret_cast<const _NT_factory *>(pluginEntry(kNT_selector_factoryInfo, 0));
@@ -13,7 +16,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     f->calculateRequirements(req, nullptr);
     alignas(8) static uint8_t memory[8192];
     static float buses[64 * 64];
-    int16_t v[16];
+    int16_t v[18];
     if (!req.sram || req.sram > sizeof memory || req.numParameters != sizeof(v) / sizeof(*v))
         return 0;
     auto a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
@@ -23,13 +26,19 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     v[1] = 350;
     v[4] = v[6] = 1;
     v[7] = profile ? 400 : 0;
-    if (profile == 3) {
+    if (profile >= 3) {
         v[14] = 20;
         v[15] = 1;
     }
-    const int outputBus = (profile == 3 ? v[14] : v[5]) - 1;
+    if (profile == 4)
+        v[16] = 1;
+    const int outputBus = (profile >= 3 ? v[14] : v[5]) - 1;
     f->midiMessage(a, 0x90, 50, 105);
     for (unsigned b = 0; b < blocks; b++) {
+        if (profile == 4 && b % 100 == 50) {
+            v[17] = (b / 100) % 2 ? 100 : 0;
+            f->parameterChanged(a, 17);
+        }
         if (profile == 2 && b % 31 == 8) {
             bool high = (b / 31) & 1;
             v[8] = high ? 125 : 75;
@@ -64,6 +73,7 @@ int main(int argc, char **argv) {
         switch (argv[1][0]) {
         case 'b': profile = 3; break;
         case 's': profile = 2; break;
+        case 'i': profile = 4; break;
         default: profile = 1; break;
         }
     }
