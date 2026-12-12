@@ -18,7 +18,6 @@ clear notes, pedals and expression immediately.
 | Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
 | Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. |
 | Level | 80% | Scales this voice's contribution. |
-| Cello Body (prototype) | 0% | Adds low cello-body color to the existing voice. Zero is the original sound; try 25–50% for comparison. |
 | MIDI channel | 1 | 1–16 |
 | Output | 13 | 1–64, Add or Replace. The ±5 V ceiling applies only to BEAU. |
 
@@ -31,10 +30,24 @@ player adjusts bow speed and pressure over the stroke. It is not direct
 pressure CV; use CC74 for base bow pressure. For a repeated D3 figure try
 Stroke at 800 ms, Player at half, then lean on CC74 and vary CC11.
 
-Cello Body is an output-only experiment, not a room effect or a change to
-the bow feedback. It adds four low resonances and may ring briefly after
-release. Changes fade in or out over up to 5.3 ms; MIDI Stop clears the
-ringing immediately. The archived demo below is the original sound.
+## Resonator page
+
+The resonator colors the output without changing the bow or string pitch.
+It can ring briefly after release; MIDI Stop clears the tail immediately.
+
+| Control | Range | Default | What it does |
+| --- | --- | --- | --- |
+| Cello Body | 0–100% | 0% | Adds the resonator to the dry voice. Try 25–50% to start; 0% bypasses it. |
+| Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
+| Body Q | 50–150% | 100% | Lower for broader, shorter ringing; raise for narrower, longer ringing. |
+| 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
+
+A full Cello Body ramp takes about 5.3 ms. Mode levels ramp over at most
+32 ms, and tuning and Q crossfade over about 43 ms. Rapid tuning and Q
+edits use the latest setting on the next fade. Cello Body moved from Bow
+to Resonator without changing its parameter index. Existing mix settings
+sound the same with the new controls at 100%. The archived demo below
+uses the original dry sound.
 
 [Hear the MIDI take](../listening/cello-aln/midi.wav) ·
 [Compare with V4](../listening/cello-aln/README.md) ·

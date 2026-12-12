@@ -13,7 +13,7 @@ entry=int(re.search(r'^(\w+) T play$',symbols,re.M)[1],16)
 stop,buffer=0x80000,0x20010000
 
 
-def run(blocks,body,count=False):
+def run(blocks,profile,count=False):
     cpu=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
     cpu.ctl_set_cpu_model(reg.UC_CPU_ARM_CORTEX_M7)
     cpu.reg_write(reg.UC_ARM_REG_C1_C0_2,0xf<<20)
@@ -25,7 +25,7 @@ def run(blocks,body,count=False):
     cpu.reg_write(reg.UC_ARM_REG_LR,stop|1)
     cpu.reg_write(reg.UC_ARM_REG_R0,buffer)
     cpu.reg_write(reg.UC_ARM_REG_R1,blocks)
-    cpu.reg_write(reg.UC_ARM_REG_R2,body)
+    cpu.reg_write(reg.UC_ARM_REG_R2,profile)
     instructions=0
     def hook(*_):
         nonlocal instructions
@@ -41,17 +41,18 @@ def run(blocks,body,count=False):
     return array('f',cpu.mem_read(buffer,blocks*256))
 
 
-for body, args in [(0, []), (100, ['wet'])]:
-    actual=run(620,body)
+previous=[]
+for profile, name in enumerate(['dry', 'wet', 'sweep']):
+    actual=run(620,profile)
+    args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))
     assert len(actual)==len(expected)==620*64
-    print('Cello Body',body,'M7 instructions/frame (second callback)',
-          (run(2,body,True)-run(1,body,True))/64)
-    assert actual == expected
+    start = 8 if name == 'sweep' else 1
+    print(name,'M7 instructions/frame (automated or steady callback)',
+          (run(start+1,profile,True)-run(start,profile,True))/64)
+    assert actual.tobytes() == expected.tobytes()
     assert all(math.isfinite(x) and abs(x)<=5 for x in actual)
     assert not any(actual[600*64:])
-    if body == 0:
-        dry = actual
-    else:
-        assert actual != dry
+    assert all(actual != variant for variant in previous)
+    previous.append(actual)
     print('Matched', len(actual), 'samples exactly; peak V', max(map(abs,actual)))

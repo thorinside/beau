@@ -3,22 +3,22 @@ COMMON=-std=c++20 -ffp-contract=off -fPIC -fno-rtti -fno-exceptions -fno-math-er
 ARM=$(COMMON) -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -Os -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables
 SRC=beau.cpp cello_body.hpp .build/model.inc $(DSP)/voice.hpp $(DSP)/body.inc include/distingnt/api.h Makefile
 .PHONY: all inspect
-all: .build/BEAU.o .build/BEAU.dylib
+all: .build/bow.o .build/BEAU.dylib
 .build/model.inc: $(DSP)/export.py $(DSP)/checkpoints/selected.* $(DSP)/locked.sha256 $(DSP)/voice.hpp $(DSP)/body.inc
 	mkdir -p .build
 	python3 -B $(DSP)/export.py
-.build/BEAU.o: $(SRC)
+.build/bow.o: $(SRC)
 	arm-none-eabi-g++ $(ARM) -fstack-usage -c beau.cpp -o $@
 .build/BEAU.dylib: $(SRC)
 	$(CXX) $(COMMON) -O3 -dynamiclib -undefined dynamic_lookup beau.cpp -o $@
-inspect: .build/BEAU.o
+inspect: .build/bow.o
 	arm-none-eabi-readelf -h $<
 	arm-none-eabi-size -A $<
 	arm-none-eabi-nm -S --size-sort -C $<
 	arm-none-eabi-nm -u $<
 	python3 -B -c 'import collections, subprocess, sys; obj = sys.argv[1]; allow = {"NT_globals", "_GLOBAL_OFFSET_TABLE_", "expf", "memset", "sinf"}; undef = {line.split()[-1] for line in subprocess.check_output(["arm-none-eabi-nm", "-u", obj], text=True).splitlines() if line.strip()}; extra = sorted(undef - allow); assert not extra, f"Disallowed undefined symbols: {extra}"; defs = subprocess.check_output(["arm-none-eabi-nm", "-g", "--defined-only", obj], text=True).splitlines(); assert any(p[-2:] == ["T", "pluginEntry"] for p in (l.split() for l in defs)), "Missing exported T pluginEntry"; rels = collections.defaultdict(set); [rels[p[4]].add(p[2]) for l in subprocess.check_output(["arm-none-eabi-readelf", "-W", "-r", obj], text=True).splitlines() for p in [l.split()] if len(p) >= 5 and p[2].startswith("R_ARM_")]; bad = {k: sorted(v) for k, v in rels.items() if "R_ARM_GOT_BREL" in v and len(v) > 1}; assert not bad, f"Mixed GOT/non-GOT relocations: {bad}"; print("ELF import and relocation checks passed:", sorted(undef))' $<
 
-.build/replay.elf: .build/BEAU.o replay.cpp
+.build/replay.elf: .build/bow.o replay.cpp
 	arm-none-eabi-g++ $(ARM) -mfpu=fpv5-sp-d16 -nostdlib -Wl,-Ttext=0x10000,-e,play replay.cpp $< -lm -lc -lgcc -o $@
 	arm-none-eabi-objcopy -O binary $@ .build/replay.bin
 
@@ -42,7 +42,7 @@ emulate: .build/replay.elf .build/native
 .PHONY: evidence
 evidence: all sanitize check emulate
 	mkdir -p .build/evidence
-	cp .build/BEAU.o .build/BEAU.dylib .build/evidence/
+	cp .build/bow.o .build/BEAU.dylib .build/evidence/
 	$(MAKE) inspect > .build/evidence/inspection.txt
-	arm-none-eabi-size .build/evidence/BEAU.o
-	cd .build/evidence && shasum -a 256 BEAU.o BEAU.dylib > SHA256SUMS
+	arm-none-eabi-size .build/evidence/bow.o
+	cd .build/evidence && shasum -a 256 bow.o BEAU.dylib > SHA256SUMS

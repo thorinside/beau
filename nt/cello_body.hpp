@@ -1,48 +1,113 @@
 #pragma once
 
+#include <cmath>
+
 namespace beau {
-// Additional output coloration only. Frequencies and Q are four low modes
-// from the synthetic cello in experiments/cello/model.hpp; gains are for audition.
-// At 48 kHz, w = 2*pi*f/48000, a = sin(w)/(2*Q). The normalized bandpass
-// numerator is gain*a/(1+a) * (1 - z^-2); the denominator is
-// 1 - (2*cos(w)/(1+a))*z^-1 + ((1-a)/(1+a))*z^-2.
+// Output coloration only: four low modes from the synthetic cello, with audition gains.
 struct CelloBody {
+    struct Settings {
+        int tuning = 100, q = 100; // Percent of the original frequencies and Q.
+        int balance[4] = {100, 100, 100, 100};
+    };
     struct Mode { float b, a1, a2; };
-    static constexpr Mode modes[] = {
-        {0.0001079503666f, 1.999112456f, -0.9992803309f}, // 99 Hz, Q18, gain .30
-        {0.0001297180946f, 1.998496905f, -0.9989190159f}, // 157 Hz, Q19, gain .24
-        {0.0001775920585f, 1.998452330f, -0.9990133775f}, // 181 Hz, Q24, gain .36
-        {0.0001756300099f, 1.997983172f, -0.9987454999f}, // 211 Hz, Q22, gain .28
+    struct Voicing { float hz, q, gain; Mode original; };
+    static constexpr Voicing voicing[] = {
+        { 99, 18, .30f, {0.0001079503666f, 1.999112456f, -0.9992803309f}},
+        {157, 19, .24f, {0.0001297180946f, 1.998496905f, -0.9989190159f}},
+        {181, 24, .36f, {0.0001775920585f, 1.998452330f, -0.9990133775f}},
+        {211, 22, .28f, {0.0001756300099f, 1.997983172f, -0.9987454999f}},
     };
     struct State { float s1, s2; };
-    State states[4]{};
-    float amount = 0;
+    struct Bank {
+        Mode modes[4]{};
+        State states[4]{};
+        int tuning = 0, q = 0;
 
-    float step(float dry, float target) {
-        if (amount == 0 && target == 0)
+        bool matches(const Settings &s) const { return tuning == s.tuning && q == s.q; }
+
+        void prepare(const Settings &s) {
+            tuning = s.tuning;
+            q = s.q;
+            for (unsigned i = 0; i < 4; ++i) {
+                const auto &v = voicing[i];
+                states[i] = {};
+                if (tuning == 100 && q == 100) {
+                    modes[i] = v.original;
+                } else {
+                    // Normalized 48 kHz bandpass. Use 2*cos(w) = 2 - 4*sin²(w/2)
+                    // to retain the existing firmware imports.
+                    const float w = v.hz * (tuning * .01f) * (6.283185307179586f / 48000);
+                    const float a = std::sin(w) / (2 * v.q * (q * .01f));
+                    const float half = std::sin(w * .5f);
+                    const float norm = 1 + a;
+                    modes[i] = {v.gain * a / norm, (2 - 4 * half * half) / norm, (a - 1) / norm};
+                }
+            }
+        }
+
+        float step(float dry, const float (&levels)[4]) {
+            float wet = 0;
+            for (unsigned i = 0; i < 4; ++i) {
+                const Mode &p = modes[i];
+                State &s = states[i];
+                const float x = p.b * dry;
+                const float y = x + s.s1;
+                s.s1 = s.s2 + p.a1 * y;
+                s.s2 = p.a2 * y - x;
+                // Flush inaudible state rather than paying for long subnormal tails.
+                if (s.s1 * s.s1 + s.s2 * s.s2 < 1e-30f)
+                    s = {};
+                wet += y * levels[i];
+            }
+            return wet;
+        }
+    };
+
+    Bank banks[2];
+    float gains[4] = {1, 1, 1, 1};
+    float amount = 0;
+    unsigned active = 0;
+    int fade = 0;
+    static constexpr int fadeTicks = 2048;
+
+    static float ramp(float value, float target, float delta) {
+        if (value < target)
+            return target - value <= delta ? target : value + delta;
+        if (value > target)
+            return value - target <= delta ? target : value - delta;
+        return value;
+    }
+
+    float step(float dry, float target, const Settings &settings) {
+        const bool bypassed = amount == 0;
+        if (bypassed && target == 0)
             return dry;
-        // Move at most 1/256 per internal tick; reach exact bypass on the last tick.
-        constexpr float delta = 1.f / 256;
-        if (amount < target)
-            amount = target - amount <= delta ? target : amount + delta;
-        else if (amount > target)
-            amount = amount - target <= delta ? target : amount - delta;
+        amount = ramp(amount, target, 1.f / 256);
         if (amount == 0) {
             *this = {};
             return dry;
         }
-        float wet = 0;
-        for (unsigned i = 0; i < sizeof(modes) / sizeof(*modes); ++i) {
-            const Mode &p = modes[i];
-            State &s = states[i];
-            const float x = p.b * dry;
-            const float y = x + s.s1;
-            s.s1 = s.s2 + p.a1 * y;
-            s.s2 = p.a2 * y - x;
-            // Flush inaudible state rather than paying for long subnormal tails.
-            if (s.s1 * s.s1 + s.s2 * s.s2 < 1e-30f)
-                s = {};
-            wet += y;
+
+        Bank &current = banks[active];
+        Bank &next = banks[active ^ 1];
+        if (bypassed) {
+            current.prepare(settings);
+        } else if (!fade && !current.matches(settings)) {
+            // Never change the poles of a ringing filter. Crossfade two fixed,
+            // stable banks and coalesce further edits until this fade finishes.
+            next.prepare(settings);
+            fade = fadeTicks;
+        }
+        for (unsigned i = 0; i < 4; ++i) {
+            const float gain = settings.balance[i] * .01f;
+            gains[i] = bypassed ? gain : ramp(gains[i], gain, 1.f / 1024);
+        }
+        float wet = current.step(dry, gains);
+        if (fade) {
+            const float incoming = next.step(dry, gains);
+            wet += (incoming - wet) * ((fadeTicks - fade) * (1.f / fadeTicks));
+            if (--fade == 0)
+                active ^= 1;
         }
         const float y = dry + amount * wet;
         return y < -5.f ? -5.f : y > 5.f ? 5.f : y;

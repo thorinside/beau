@@ -1,6 +1,6 @@
 # Local build and evidence
 
-## Cello Body prototype
+## Resonator controls
 
 From `nt/`, use Apple Clang, Arm GNU 15.3, Python with NumPy and Make:
 
@@ -11,31 +11,36 @@ uv pip install --python .build/env/bin/python unicorn==2.1.4
 make emulate
 ```
 
-The replay exercises both 0% and 100% Cello Body. `make evidence` copies
-prototype objects to `.build/evidence`; it does not replace the archived
+The ARM object is `.build/bow.o`. `make evidence` copies it and the
+native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-The prototype preserves the seven original parameter indices and appends
-Cello Body (index 7, default zero) on the Bow page. It retains the BEAU
-GUID; it is an alternative build, not a second factory to load alongside
-the original. It adds four fixed, damped bandpasses at 99, 157, 181 and
-211 Hz on the output of the existing voice, before host-rate interpolation.
-The locked 89-pole radiation and bridge feedback are unchanged. Bypass
-stops the extra filters, not the original body.
+The BEAU GUID and indices 0–7 are unchanged. Cello Body (index 7) moves
+to the Resonator page. Body Tuning, Body Q and the four mode levels occupy
+indices 8–13. At defaults the four extra bandpasses use the prototype's
+original coefficients verbatim. The resonator operates before host-rate
+interpolation and does not alter the locked 89-pole radiation or bridge
+feedback. Tuning and Q edits crossfade two fixed-coefficient banks instead
+of moving the poles of a ringing filter.
 
-The isolated impulse test checks a peak around 181 Hz, negligible DC and
-a decaying tail. Host checks cover active bypass, output and pitch bounds,
-32/128-frame identity with coloration on, a 40-second repeated bow with
-extreme CV and alternating pressure, release and panic. ASan/UBSan and
-44.1/48/96 kHz host tests passed. Each replay matched all 39,680 desktop
-samples exactly. The bypassed replay also matched the rebuilt `c2bcfde`
-checkpoint byte for byte (`cmp` of the two `nt/.build/native.f32` files).
+Host checks at 44.1/48/96 kHz cover the page layout, per-control response,
+block-size independence, fast automation, 40 seconds at tuning/Q corners,
+malformed values, decay and panic. They check the rounded coefficients for
+stability at all 5,151 tuning/Q combinations. ASan/UBSan passed. Cortex-M7
+replay matched the desktop bit for bit for 39,680 samples each in dry,
+enabled/default and automated setups.
 
-ARM inspection passed with the same import set as the checkpoint, including
-neither `log2f` nor `exp2f`. The prototype object is 16,720 bytes and requests
-5,392 bytes of instance SRAM (+36), with no static BSS. Cortex-M7 replay
-counted 2,791 instructions/frame bypassed and 2,907 enabled on the second
-64-frame callback. These are not hardware CPU or loader measurements.
+To compare against `0b7bbb9`, build `make .build/native` from `nt/` in both
+checkouts and run `.build/native wet > .build/wet.f32` from each `nt/`.
+`cmp` both `.build/native.f32` (dry) and `.build/wet.f32` (100% Cello Body).
+Both comparisons matched byte for byte against a fresh prototype build.
+
+ARM inspection passed: ELF32 ARM relocatable, exported `pluginEntry`, no
+static BSS, 5,560 bytes instance SRAM, and unchanged imports (`NT_globals`,
+`_GLOBAL_OFFSET_TABLE_`, `expf`, `memset`, `sinf`; neither `log2f` nor
+`exp2f`). M7 replay measured about 2,782 instructions/frame dry, 3,046 enabled,
+and 3,167 in a callback that begins a retune. These are not hardware CPU or
+loader measurements.
 
 ## Original checkpoint evidence
 
@@ -49,7 +54,7 @@ is vendored verbatim at the [recorded revision](api-revision) with its MIT
 notice. It declares API 13 and 64 buses. GUID ThBo, a single factory,
 seven parameters and two pages. No minimum firmware version has been
 verified. Neal reported good sound on the NT with two sequencers using
-`bow.o`; this checkout builds `BEAU.o`. The file loaded on the NT was not
+`bow.o`; the checkpoint builds `BEAU.o`. The file loaded on the NT was not
 available for a checksum comparison. The checks below do not exercise the
 firmware loader, Rack or nt_emu.
 

@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 #include <chrono>
 #include <ctime>
@@ -18,7 +19,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[8]{};
+    int16_t v[14]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -27,15 +28,23 @@ struct Host {
         assert(f->guid == NT_MULTICHAR('T', 'h', 'B', 'o'));
         _NT_algorithmRequirements req{};
         f->calculateRequirements(req, nullptr);
-        assert(req.sram <= sizeof(memory) && req.numParameters == 8);
+        assert(req.sram <= sizeof(memory) && req.numParameters == std::size(v));
         std::fill_n(memory, sizeof memory, 0x5a);
         a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
-        assert(v[0] == 100 && v[1] == 4000 && v[2] == 80 && v[3] == 1 && v[4] == 0 && v[5] == 13 &&
-               v[6] == 0 && v[7] == 0);
-        assert(a->parameterPages->numPages == 2);
+        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 100, 100, 100, 100, 100};
+        assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
+        assert(a->parameterPages->numPages == 3);
+        const auto &page = a->parameterPages->pages[2];
+        constexpr uint8_t indices[] = {7, 8, 9, 10, 11, 12, 13};
+        assert(std::strcmp(page.name, "Resonator") == 0);
+        assert(std::equal(page.params, page.params + page.numParams, std::begin(indices), std::end(indices)));
+    }
+    void set(int index, int value) {
+        v[index] = value;
+        f->parameterChanged(a, index);
     }
     void event(int status, int b, int c) { f->midiMessage(a, status, b, c); }
     void on(int key, int vel = 105) { event(0x90, key, vel); }
@@ -197,12 +206,15 @@ void check() {
 void checkBody() {
     // Isolated bank: unity dry path plus a peak near the 181 Hz body mode.
     beau::CelloBody response;
-    for (int i = 0; i < 256; i++)
-        assert(response.step(0, 1) == 0);
+    const beau::CelloBody::Settings original{};
+    for (int i = 0; i < 256; i++) {
+        const float silent = response.step(0, 1, original);
+        assert(silent == 0);
+    }
     double re = 0, im = 0, dc = 0;
     for (int i = 0; i < 96000; ++i) {
         const float impulse = i == 0 ? 1.f : 0.f;
-        const float wet = response.step(impulse, 1) - impulse;
+        const float wet = response.step(impulse, 1, original) - impulse;
         const double phase = 2 * 3.141592653589793 * 181 * i / 48000;
         re += wet * std::cos(phase);
         im -= wet * std::sin(phase);
@@ -210,7 +222,70 @@ void checkBody() {
     }
     assert(std::hypot(re, im) > .30 && std::hypot(re, im) < .45);
     assert(std::abs(dc) < .001);
-    assert(response.step(0, 1) == 0);
+    const float settled = response.step(0, 1, original);
+    assert(settled == 0);
+
+    // Check the rounded coefficients for every selectable tuning/Q pair.
+    // For 1 - a1*z^-1 - a2*z^-2 these are the second-order Jury conditions.
+    beau::CelloBody::Bank bank;
+    for (int tune = 75; tune <= 125; ++tune) {
+        for (int q = 50; q <= 150; ++q) {
+            bank.prepare({tune, q});
+            for (const auto &p : bank.modes) {
+                assert(std::abs(p.a2) < 1);
+                assert(1.0 - p.a1 - p.a2 > 0 && 1.0 + p.a1 - p.a2 > 0);
+            }
+        }
+    }
+
+    // Isolate the 181 Hz mode. Tuning moves its peak; higher Q prolongs ringing.
+    auto impulseResponse = [](int tune, int q) {
+        beau::CelloBody b;
+        const beau::CelloBody::Settings s{tune, q, {0, 0, 100, 0}};
+        for (int i = 0; i < 256; ++i)
+            b.step(0, 1, s);
+        Audio tail;
+        for (int i = 0; i < 12000; ++i) {
+            const float x = i == 0 ? 1.f : 0.f;
+            tail.push_back(b.step(x, 1, s) - x);
+        }
+        return tail;
+    };
+    auto atHz = [](const Audio &tail, float hz) {
+        double re = 0, im = 0;
+        for (unsigned i = 0; i < tail.size(); ++i) {
+            const double phase = 6.283185307179586 * hz * i / 48000;
+            re += tail[i] * std::cos(phase);
+            im -= tail[i] * std::sin(phase);
+        }
+        return std::hypot(re, im);
+    };
+    const auto tuned = impulseResponse(125, 100);
+    assert(atHz(tuned, 226.25f) > .34 && atHz(tuned, 181) < .05);
+    const auto shortRing = impulseResponse(100, 50), longRing = impulseResponse(100, 150);
+    double shortEnergy = 0, longEnergy = 0;
+    for (unsigned i = 2400; i < shortRing.size(); ++i) {
+        shortEnergy += shortRing[i] * shortRing[i];
+        longEnergy += longRing[i] * longRing[i];
+    }
+    assert(shortEnergy > 0 && longEnergy > 5 * shortEnergy);
+
+    // Retuning a ringing mode leaves the first sample unchanged.
+    beau::CelloBody ringing;
+    for (int i = 0; i < 512; ++i)
+        ringing.step(i == 256 ? 1.f : 0.f, 1, original);
+    auto unchanged = ringing;
+    auto low = original, high = original;
+    low.tuning = 75;
+    high.tuning = 125;
+    const float firstEdit = ringing.step(0, 1, high);
+    const float firstUnchanged = unchanged.step(0, 1, original);
+    assert(firstEdit == firstUnchanged);
+    for (int i = 1; i < beau::CelloBody::fadeTicks; ++i)
+        ringing.step(0, 1, low);
+    assert(ringing.banks[ringing.active].matches(high));
+    ringing.step(0, 1, low);
+    assert(ringing.banks[ringing.active ^ 1].matches(low));
 
     Host dry, wet, split;
     wet.v[7] = split.v[7] = 100;
@@ -226,12 +301,53 @@ void checkBody() {
     wet.render(1024);
     dry.render(1024);
     assert(wet.render(8192) == dry.render(8192));
-    wet.v[7] = 100;
+    // Each appended index must affect a sounding note while leaving the dry path alone.
+    for (int index = 8; index < 14; ++index) {
+        Host ref, edited;
+        for (auto *h : {&ref, &edited}) {
+            h->set(7, 100);
+            h->on(50);
+        }
+        assert(ref.render(8192) == edited.render(8192));
+        edited.set(index, edited.a->parameters[index].min);
+        assert(ref.render(8192) != edited.render(8192));
+        ref.set(7, 0);
+        edited.set(7, 0);
+        ref.render(1024);
+        edited.render(1024);
+        assert(ref.render(8192) == edited.render(8192));
+    }
+    Host clamped, invalid;
+    for (auto *h : {&clamped, &invalid}) {
+        h->set(7, 100);
+        h->on(50);
+    }
+    for (int edge = 0; edge < 2; ++edge) {
+        for (int index = 8; index < 14; ++index) {
+            const auto &param = clamped.a->parameters[index];
+            clamped.set(index, edge ? param.max : param.min);
+            invalid.set(index, edge ? INT16_MAX : INT16_MIN);
+        }
+        assert(clamped.render(8192, 32) == invalid.render(8192, 128));
+    }
+
+    wet.set(7, 100);
     wet.v[4] = 1;
-    // Over 40 seconds with repeated bow reversals and extreme routed CV/pressure.
+    // Hold all four pole corners at maximum gain, then alternate endpoints faster
+    // than the crossfade while bowing, before checking that the tail dies out.
     for (int i = 0; i < 40; i++) {
         wet.cc(74, i % 2 ? 0 : 127);
+        wet.set(8, i & 1 ? 75 : 125);
+        wet.set(9, i & 2 ? 50 : 150);
+        for (int index = 10; index < 14; ++index)
+            wet.set(index, 150);
         wet.render(RATE, 128, i % 2 ? -100 : 100);
+    }
+    for (int i = 0; i < 1024; ++i) {
+        wet.set(8, i & 1 ? 75 : 125);
+        wet.set(9, i & 1 ? 150 : 50);
+        wet.set(10 + i % 4, i & 4 ? 0 : 150);
+        wet.render(128);
     }
     wet.on(50, 0);
     wet.render(RATE);
@@ -242,7 +358,7 @@ void checkBody() {
     assert(peak(wet.render(4096)) > .1f);
     wet.f->midiRealtime(wet.a, 0xfc);
     assert(peak(wet.render(512)) == 0);
-    puts("Cello Body response, block identity, bypass, long hold, decay and panic passed");
+    puts("Resonator response, stable poles, control wiring, smoothing, extremes, bypass and panic passed");
 }
 
 void demo() {
