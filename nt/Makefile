@@ -1,12 +1,14 @@
 DSP=../experiments/cello/student
-COMMON=-std=c++20 -ffp-contract=off -fPIC -fno-rtti -fno-exceptions -fno-math-errno -Wall -Wextra -Werror -Iinclude -I.build
+COMMON=-std=c++20 -ffp-contract=off -fPIC -fno-rtti -fno-exceptions -fno-math-errno -Wall -Wextra -Werror -Iinclude -I.build -I$(DSP)
 ARM=$(COMMON) -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -Os -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables
-SRC=beau.cpp cello_body.hpp .build/model.inc $(DSP)/voice.hpp $(DSP)/body.inc include/distingnt/api.h Makefile
+SRC=beau.cpp cello_body.hpp .build/model.inc .build/nt_voice.hpp $(DSP)/body.inc include/distingnt/api.h Makefile
 .PHONY: all inspect
 all: .build/bow.o .build/BEAU.dylib
 .build/model.inc: $(DSP)/export.py $(DSP)/checkpoints/selected.* $(DSP)/locked.sha256 $(DSP)/voice.hpp $(DSP)/body.inc
 	mkdir -p .build
 	python3 -B $(DSP)/export.py
+.build/nt_voice.hpp: .build/model.inc vibrato.patch
+	patch -s -F 0 -o $@ $(DSP)/voice.hpp < vibrato.patch
 .build/bow.o: $(SRC)
 	arm-none-eabi-g++ $(ARM) -fstack-usage -c beau.cpp -o $@
 .build/BEAU.dylib: $(SRC)

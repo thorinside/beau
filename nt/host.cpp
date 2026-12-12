@@ -29,7 +29,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[21]{};
+    int16_t v[26]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -45,14 +45,20 @@ struct Host {
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
         constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100,
-                                        0, 0, 0, 33, 0, 0, 0};
+                                        0, 0, 0, 33, 0, 0, 0, 105, 230, 100, 1, 0};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
-        assert(a->parameters[7].max == 400);
+        assert(a->parameters[7].unit == kNT_unitHasStrings && a->parameters[7].max == 800);
         assert(a->parameterPages->numPages == 3);
         const auto &bow = a->parameterPages->pages[0];
-        constexpr uint8_t bowParams[] = {0, 20, 1, 2};
+        constexpr uint8_t bowParams[] = {0, 20, 1, 21, 22, 23, 2};
         assert(std::equal(bow.params, bow.params + bow.numParams, std::begin(bowParams), std::end(bowParams)));
-        for (int i : {18, 19}) {
+        const char *names[] = {"Vibrato Delay", "Vibrato Fade", "Vibrato Depth", "Vibrato CC", "Vibrato CV"};
+        const int limits[] = {2000, 2000, 100, 119, 64};
+        for (int i = 0; i < 5; ++i) {
+            const auto &control = a->parameters[21 + i];
+            assert(!std::strcmp(control.name, names[i]) && control.min == 0 && control.max == limits[i]);
+        }
+        for (int i : {18, 19, 25}) {
             const auto &input = a->parameters[i];
             assert(input.unit == kNT_unitCvInput && input.min == 0 && input.max == 64);
         }
@@ -61,7 +67,7 @@ struct Host {
         assert(std::strcmp(a->parameters[20].enumStrings[0], "Stroke") == 0);
         assert(std::strcmp(a->parameters[20].enumStrings[1], "Gate") == 0);
         const auto &routing = a->parameterPages->pages[1];
-        constexpr uint8_t routes[] = {18, 19, 3, 4, 16, 17, 5, 6, 14, 15};
+        constexpr uint8_t routes[] = {18, 19, 3, 4, 24, 25, 16, 17, 5, 6, 14, 15};
         assert(std::strcmp(routing.name, "Routing") == 0);
         assert(std::equal(routing.params, routing.params + routing.numParams, std::begin(routes), std::end(routes)));
         assert(a->parameters[14].unit == kNT_unitAudioOutput && a->parameters[14].min == 0 &&
@@ -337,6 +343,70 @@ void checkBowCV() {
     puts("CV pitch, timed and held bows, hysteresis, release and panic passed");
 }
 
+void checkVibrato() {
+    auto note = [](int delay, int fade, int depth, int key = 50) {
+        Host h;
+        h.set(21, delay);
+        h.set(22, fade);
+        h.set(23, depth);
+        h.on(key);
+        return h.render(RATE);
+    };
+    const auto straight = note(0, 0, 0), full = note(105, 230, 100);
+    const auto instant = note(0, 0, 100), late = note(500, 0, 100);
+    assert(instant != straight && full != straight && note(105, 0, 100) != full);
+    assert(std::equal(straight.begin(), straight.begin() + RATE / 10, full.begin()));
+    assert(std::equal(straight.begin(), straight.begin() + RATE / 2, late.begin()));
+    assert(late != straight && note(0, 0, 100, 43) == note(0, 0, 0, 43));
+
+    Host remap;
+    remap.cc(1, 0);
+    remap.set(24, 16);
+    remap.cc(1, 0);
+    remap.event(0xb1, 16, 0);
+    remap.on(50);
+    assert(remap.render(RATE) == full);
+    Host assigned, off;
+    assigned.set(24, 16);
+    assigned.cc(16, 0);
+    assigned.on(50);
+    assert(assigned.render(RATE) == straight);
+    off.set(24, 0);
+    off.cc(0, 0);
+    off.cc(1, 0);
+    off.on(50);
+    assert(off.render(RATE) == full);
+
+    auto modulated = [](int depth, float volts, int wheel = 127) {
+        Host h;
+        h.set(23, depth);
+        h.set(25, 1);
+        h.cc(1, wheel);
+        h.on(50);
+        return h.render(RATE, 32, volts);
+    };
+    assert(modulated(0, 5) == full && modulated(100, -5) == straight);
+    assert(modulated(100, 2.5f, 0) == note(105, 230, 50));
+    assert(modulated(100, NAN) == full && modulated(0, INFINITY) == straight);
+
+    // Delay restarts at each 350 ms turn. A held gate must get past 2 s.
+    Host timed, noVib, held, reference;
+    for (Host *h : {&timed, &noVib, &held, &reference}) {
+        h->set(19, 64);
+        h->set(1, 350);
+        h->set(21, 2000);
+        h->set(22, 2000);
+    }
+    noVib.set(23, 0);
+    reference.set(23, 0);
+    held.set(20, 1);
+    reference.set(20, 1);
+    assert(bowCV(timed, 3 * RATE, 0, 5) == bowCV(noVib, 3 * RATE, 0, 5));
+    assert(bowCV(held, 2 * RATE, 0, 5) == bowCV(reference, 2 * RATE, 0, 5));
+    assert(bowCV(held, 3 * RATE, 0, 5) != bowCV(reference, 3 * RATE, 0, 5));
+    puts("Vibrato onset, fade, depth, low register, CC routing and depth CV passed");
+}
+
 void checkBodyOutput() {
     Host split, dry, combined;
     for (Host *h : {&split, &dry, &combined}) {
@@ -479,6 +549,18 @@ void checkPlayback() {
 }
 
 void checkBody() {
+    Host ui;
+    auto display = [&](int index, int value, const char *expected) {
+        char buffer[kNT_parameterStringSize]{};
+        const int n = ui.f->parameterString(ui.a, index, value, buffer);
+        assert(n == int(std::strlen(expected)) && std::strcmp(buffer, expected) == 0);
+    };
+    display(24, 0, "Off");
+    display(7, 0, "0%");
+    display(7, 100, "12.5%");
+    display(7, 400, "50%");
+    display(7, 799, "99.9%");
+    display(7, 800, "100%");
     // At moderate levels only the resonator contribution scales with the mix.
     auto g2 = [](int mix) {
         Host host;
@@ -488,17 +570,19 @@ void checkBody() {
         host.render(4096);
         return host.render(8192);
     };
-    const auto bypass = g2(0), normal = g2(100), boosted = g2(400);
-    assert(peak(boosted) > peak(normal));
-    for (size_t i = 0; i < bypass.size(); ++i)
+    const auto bypass = g2(0), normal = g2(100), boosted = g2(400), maximum = g2(800);
+    assert(peak(maximum) > peak(boosted) && peak(boosted) > peak(normal));
+    for (size_t i = 0; i < bypass.size(); ++i) {
         assert(std::abs(boosted[i] - bypass[i] - 4 * (normal[i] - bypass[i])) < 1e-5f);
+        assert(std::abs(maximum[i] - bypass[i] - 2 * (boosted[i] - bypass[i])) < 1e-5f);
+    }
 
     // Force the high-level peak protection with a resonant sine wave.
     beau::CelloBody loud;
     float maxLevel = 0;
     for (int i = 0; i < 24000; ++i) {
         float sample = 4.f * std::sin(2.f * 3.14159265f * 99 * i / 48000);
-        auto y = loud.step(sample, 4, {100, 50, {150, 150, 150, 150}});
+        auto y = loud.step(sample, 8, {100, 50, {150, 150, 150, 150}});
         assert(std::abs(y.mixed) < 5.f && std::abs(y.body) < 5.f);
         maxLevel = std::max(maxLevel, std::abs(y.mixed));
     }
@@ -632,7 +716,7 @@ void checkBody() {
         assert(clamped.render(8192, 32) == invalid.render(8192, 128));
     }
 
-    wet.set(7, 400);
+    wet.set(7, 800);
     wet.v[4] = 1;
     // Hold all four pole corners at maximum gain, then alternate endpoints faster
     // than the crossfade while bowing, before checking that the tail dies out.
@@ -698,6 +782,7 @@ void demo() {
 int main() {
     check();
     checkBowCV();
+    checkVibrato();
     checkBodyOutput();
     checkPlayback();
     checkBody();

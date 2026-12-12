@@ -129,9 +129,9 @@ struct CelloBody {
         if (amount <= 1.f)
             return y < -5.f ? -5.f : y > 5.f ? 5.f : y;
 
-        // Ease the knee from 5 V to 4 V as the mix rises from 100% to 400%.
+        // Ease the knee from 5 V to 4 V between 12.5% and 50%, then hold it.
         // Above it, approach the 5 V ceiling with unity slope at the join.
-        const float headroom = (amount - 1.f) / 3.f;
+        const float headroom = amount >= 4.f ? 1.f : (amount - 1.f) / 3.f;
         const float knee = 5.f - headroom;
         const float excess = std::abs(y) - knee;
         if (excess <= 0.f)

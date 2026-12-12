@@ -18,6 +18,11 @@ clear notes, pedals and expression immediately.
 | Player CV | None | Pick a bus. Add 20 percentage points per volt after CC2, clipped to 0–100%. Set Player to zero for 0–5 V, or 50% for ±2.5 V. |
 | Stroke Type | Stroke | Stroke repeats timed bow strokes while held. Gate bows continuously until release. |
 | Stroke | 4000 ms | 350–5000 ms per stroke, captured at the next bow change. Greyed out in Gate mode. |
+| Vibrato Delay | 105 ms | Wait 0–2000 ms after each stroke starts. |
+| Vibrato Fade | 230 ms | Take 0–2000 ms to reach the selected depth. Zero starts at full depth after the delay. |
+| Vibrato Depth | 100% | 0–100% of the player's natural vibrato. |
+| Vibrato CC | 1 | Off or CC1–119 on the selected MIDI channel. Scales Depth from zero to full. |
+| Vibrato CV | None | Bus 1–64. Adds 20 percentage points per volt after the CC, limited to 0–100%. |
 | Pitch | None | 1 V/oct input, bus 1–64. 0 V is MIDI 48 (130.81 Hz). |
 | Gate | None | Gate input, bus 1–64. A rising edge starts a note and a falling edge releases it. |
 | Level | 80% | Scales this voice's contribution. |
@@ -26,6 +31,19 @@ clear notes, pedals and expression immediately.
 | Separation | 33% | Stereo width, 0–100%. Greyed out in Separate, with the last value retained. |
 | Output A | 13 | First bus, 1–64, with its own Add or Replace mode. |
 | Output B | None | Optional second bus, 1–64, with its own Add or Replace mode. |
+
+## Vibrato
+
+On **Bow**, try a sustained D3 (MIDI 50) with Delay at 500 ms and Fade at
+300 ms. The pitch starts straight and reaches full vibrato after 800 ms.
+Each timed bow reversal restarts the delay. A stroke shorter than the
+delay stays straight. Choose Gate for an uninterrupted swell. Vibrato
+is suppressed below 100 Hz, including unbent G2 (MIDI 43).
+
+On **Routing**, assign **Vibrato CV** and set Depth to 0% for a 0–5 V
+envelope, or 50% for ±2.5 V. The selected **Vibrato CC** starts at full
+scale and resets to full when reassigned. Its other functions still apply
+if you select a CC already in use. Choose Off for knob and CV control alone.
 
 ## Playing with CV
 
@@ -68,7 +86,7 @@ peaks can differ when you sum two outputs externally.
 
 ## MIDI and Player CV
 
-CC1 sets vibrato depth (0–full, initially full). CC11 sets expression
+CC1 scales Vibrato Depth by default. CC11 sets expression
 (silent to full, initially full). CC71 moves the contact toward the
 fingerboard as it rises. CC74 increases pressure. Both start at 64.
 CC64 is sustain. In Stroke mode, crossing 64 upwards on CC68 requests a reversal.
@@ -84,16 +102,17 @@ It can ring briefly after release; MIDI Stop clears the tail immediately.
 
 | Control | Range | Default | What it does |
 | --- | --- | --- | --- |
-| Cello Body | 0–400% | 0% | Sets the resonator level before routing. 0% bypasses it. 100% is the original maximum and 400% adds four times that contribution. |
+| Cello Body | 0–100% | 0% | Sets the resonator level before routing. 0% bypasses it. 50% is the previous maximum. 100% doubles that contribution before peak protection. |
 | Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
 | Body Q | 50–150% | 50% | Lower for broader, shorter ringing. Raise for narrower, longer ringing. Saved Q values still apply. |
 | 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
 
 To hear the low mode, hold G2 (MIDI 43) with Body Tuning at 100% and
-Body Q at 50%. Sweep Cello Body from 0% to 400%. Above 100%, BEAU
-softens loud peaks as they approach ±5 V. At 400% this starts at ±4 V.
+Body Q at 50%. Sweep Cello Body from 0% to 100%. Above 12.5%, BEAU
+softens loud peaks as they approach ±5 V. At 50% and above this starts
+at ±4 V. Existing presets keep their gain and show the rescaled value.
 
-Cello Body ramps by 100 percentage points in about 5.3 ms (21.3 ms for
+Cello Body ramps by 12.5 percentage points in about 5.3 ms (42.7 ms for
 the full range). Mode levels ramp over at most
 32 ms, and tuning and Q crossfade over about 43 ms. Rapid tuning and Q
 edits use the latest setting on the next fade. For the original voicing,

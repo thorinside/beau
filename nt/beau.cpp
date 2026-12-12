@@ -33,7 +33,7 @@ inline float log2(float x) noexcept {
 } // namespace beau_std
 
 #define std beau_std
-#include "../experiments/cello/student/voice.hpp"
+#include "nt_voice.hpp"
 #undef std
 #include "cello_body.hpp"
 
@@ -45,7 +45,7 @@ constexpr Model model = {
 enum Param {
     Player, Stroke, Level, Channel, CV, OutputA, ModeA, BodyMix,
     BodyTune, BodyQ, Body99, Body157, Body181, Body211, OutputB, ModeB, Playback, Separation,
-    PitchInput, GateInput, StrokeType, Count
+    PitchInput, GateInput, StrokeType, VibratoDelay, VibratoFade, VibratoDepth, VibratoCC, VibratoCV, Count
 };
 constexpr const char *playbackNames[] = {"Separate", "Stereo"};
 constexpr const char *strokeTypes[] = {"Stroke", "Gate"};
@@ -55,7 +55,7 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
                                         NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output A", 1, 13)
-                                        {"Cello Body", 0, 400, 0, kNT_unitPercent, 0, nullptr},
+                                        {"Cello Body", 0, 800, 0, kNT_unitHasStrings, 0, nullptr},
                                         {"Body Tuning", 75, 125, 100, kNT_unitPercent, 0, nullptr},
                                         {"Body Q", 50, 150, 50, kNT_unitPercent, 0, nullptr},
                                         {"99 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
@@ -67,11 +67,17 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"Separation", 0, 100, 33, kNT_unitPercent, 0, nullptr},
                                         NT_PARAMETER_CV_INPUT("Pitch", 0, 0)
                                         NT_PARAMETER_CV_INPUT("Gate", 0, 0)
-                                        {"Stroke Type", 0, 1, 0, kNT_unitEnum, 0, strokeTypes}
+                                        {"Stroke Type", 0, 1, 0, kNT_unitEnum, 0, strokeTypes},
+                                        {"Vibrato Delay", 0, 2000, 105, kNT_unitMs, 0, nullptr},
+                                        {"Vibrato Fade", 0, 2000, 230, kNT_unitMs, 0, nullptr},
+                                        {"Vibrato Depth", 0, 100, 100, kNT_unitPercent, 0, nullptr},
+                                        {"Vibrato CC", 0, 119, 1, kNT_unitHasStrings, 0, nullptr},
+                                        NT_PARAMETER_CV_INPUT("Vibrato CV", 0, 0)
 };
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
-constexpr uint8_t performance[] = {Player, StrokeType, Stroke, Level};
-constexpr uint8_t route[] = {PitchInput, GateInput, Channel, CV, Playback, Separation, OutputA, ModeA, OutputB, ModeB};
+constexpr uint8_t performance[] = {Player, StrokeType, Stroke, VibratoDelay, VibratoFade, VibratoDepth, Level};
+constexpr uint8_t route[] = {PitchInput, GateInput, Channel, CV, VibratoCC, VibratoCV,
+                             Playback, Separation, OutputA, ModeA, OutputB, ModeB};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route},
@@ -124,7 +130,9 @@ struct Performance {
     Keys keys;
     Controls c{};
     int current = -1;
-    float gain = 0, player = 1, expression = 1, bend = 0, vibrato = 1, point = 0, pressure = 0;
+    float gain = 0, player = 1, expression = 1, bend = 0, point = 0, pressure = 0;
+    float vibratoScale = 1, vibratoDelay = 0, vibratoFade = 0;
+    int vibratoFrame = 0;
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
     float base = 0, lastNote = -1, velocity = 0, clock = 0;
     CelloBody::Sample old{}, next{};
@@ -143,9 +151,6 @@ struct Performance {
     void cc(int which, int value) {
         float unit = value / 127.f;
         switch (which) {
-        case 1:
-            vibrato = unit;
-            break;
         case 2:
             player = unit;
             break;
@@ -179,12 +184,13 @@ struct Performance {
         if (voice.event > 10000)
             voice.event = 0;
         voice.start(joined);
+        vibratoFrame = 0;
         turn = keys.change = false;
         duration = 48 * ms;
         c.seconds = duration ? duration / fs : heldEnvelope;
         c.join = true;
     }
-    float tick(int ms, float cv, float level, bool trackPitch, float volts) {
+    float tick(int ms, float cv, float level, bool trackPitch, float volts, float vibratoDepth) {
         bool fading = keys.wanted < 0 || keys.change;
         if (current >= 0 && fading) {
             gain = bound(gain - (keys.wanted < 0 ? 1.f / 1920 : 1.f / 288), 0, 1);
@@ -232,7 +238,13 @@ struct Performance {
             c.speed = .17f;
             c.weight = (base < 140 ? .871f : base >= 190 ? .74f : .65f) * (1 + .26f * pressure);
             c.player = smoothedPlayer;
-            c.vibrato = vibrato;
+            // The held bow freezes its reference envelope at 2 s. Let the
+            // vibrato clock run through the longest delay plus fade (4 s).
+            const float elapsed = (vibratoFrame + 8) / fs - vibratoDelay;
+            c.vibratoOnset = vibratoFade > 0 ? smooth(elapsed / vibratoFade) : float(elapsed >= 0);
+            c.vibrato = vibratoDepth;
+            if (vibratoFrame < 4 * fs)
+                vibratoFrame += 16;
         }
         float y = voice.sample(model, c) * (gain * smoothedLevel * (.25f + .75f * velocity));
         return bound(y * 5, -5, 5);
@@ -260,6 +272,8 @@ void midi(_NT_algorithm *a, uint8_t status, uint8_t key, uint8_t value) {
     if ((status & 15) + 1 != a->v[Channel] || key >= 128 || value >= 128)
         return;
     auto &p = static_cast<Instrument *>(a)->p;
+    if ((status & 0xf0) == 0xb0 && key > 0 && key <= 119 && key == a->v[VibratoCC])
+        p.vibratoScale = value / 127.f;
     // A patched gate owns the single bow. Expression and panic still work.
     if (validBus(a->v[GateInput]) &&
         ((status & 0xf0) == 0x80 || (status & 0xf0) == 0x90 || ((status & 0xf0) == 0xb0 && key == 64)))
@@ -315,6 +329,10 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         return v < p.min ? int(p.min) : v > p.max ? int(p.max) : v;
     };
     const float bodyMix = read(BodyMix) * .01f;
+    const float *vibratoCV = input(VibratoCV);
+    const float vibratoBase = read(VibratoDepth) * .01f * p.vibratoScale;
+    p.vibratoDelay = read(VibratoDelay) / 1000.f;
+    p.vibratoFade = read(VibratoFade) / 1000.f;
     const float stereo = a->v[Playback] == 1 ? 1.f : 0.f;
     const float width = read(Separation) * .01f;
     if (p.stereo < 0)
@@ -333,10 +351,12 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         const float volts = pitch && std::isfinite(pitch[i]) ? pitch[i] : 0;
         float v = player && std::isfinite(player[i]) ? player[i] : 0;
         float amount = bound(depth + .2f * v, 0, 1);
+        const float mod = vibratoCV && std::isfinite(vibratoCV[i]) ? vibratoCV[i] : 0;
+        const float vibrato = bound(vibratoBase + .2f * mod, 0, 1);
         p.clock += ratio;
         for (int j = 0; j < 2 && p.clock >= 1; j++) {
             p.old = p.next;
-            p.next = p.bodyColor.step(p.tick(ms, amount, level, pitch != nullptr, volts), bodyMix, body);
+            p.next = p.bodyColor.step(p.tick(ms, amount, level, pitch != nullptr, volts, vibrato), bodyMix, body);
             p.clock -= 1;
         }
         if (!pair) {
@@ -358,6 +378,33 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         outB[i] = (a->v[ModeB] ? 0 : outB[i]) + right;
     }
 }
+// Keep the old preset resolution and gain per step. Eight steps now display
+// as one percent, rounded to tenths so adjacent positions remain distinct.
+int parameterString(_NT_algorithm *, int index, int value, char *out) {
+    if (index == VibratoCC && value == 0) {
+        out[0] = 'O';
+        out[1] = 'f';
+        out[2] = 'f';
+        out[3] = 0;
+        return 3;
+    }
+    if (index != BodyMix || value < 0 || value > parameters[BodyMix].max)
+        return 0;
+    const int tenths = (value * 10 + 4) / 8;
+    int n = 0;
+    if (tenths >= 1000)
+        out[n++] = '1';
+    if (tenths >= 100)
+        out[n++] = '0' + tenths / 100 % 10;
+    out[n++] = '0' + tenths / 10 % 10;
+    if (tenths % 10) {
+        out[n++] = '.';
+        out[n++] = '0' + tenths % 10;
+    }
+    out[n++] = '%';
+    out[n] = 0;
+    return n;
+}
 constexpr _NT_factory makeFactory() {
     _NT_factory f{};
     f.guid = NT_MULTICHAR('T', 'h', 'B', 'o');
@@ -377,6 +424,8 @@ constexpr _NT_factory makeFactory() {
     f.parameterChanged = [](_NT_algorithm *a, int index) {
         if (index == Channel)
             panic(a);
+        if (index == VibratoCC)
+            static_cast<Instrument *>(a)->p.vibratoScale = 1;
         if (index == Playback || index == StrokeType)
             updateControlUi(a);
         if (index == GateInput) {
@@ -390,6 +439,7 @@ constexpr _NT_factory makeFactory() {
         }
     };
     f.step = step;
+    f.parameterString = parameterString;
     f.midiRealtime = realtime;
     f.midiMessage = midi;
     return f;

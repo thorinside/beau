@@ -1,6 +1,6 @@
 # Local build and evidence
 
-## Body controls
+## Building and checking BEAU
 
 From `nt/`, use Apple Clang, Arm GNU 15.3, Python with NumPy and Make:
 
@@ -14,6 +14,14 @@ make emulate
 The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
+
+Vibrato Delay, Fade, Depth, CC and CV append plug-in indices 21–25.
+The build verifies the locked model, then applies `vibrato.patch` to a
+generated header in `.build`. Only the onset envelope moves into the NT
+performance code. Its clock advances at 3 kHz up to four seconds, even
+when the held bow stops advancing its reference envelope at two seconds.
+The original seven native replays and MIDI demo matched `3ce91b3`
+byte for byte at the new controls' defaults.
 
 Pitch, Gate and Stroke Type append plug-in indices 18–20. The two CV buses
 default to None and Stroke Type defaults to Stroke. The gate detector runs
@@ -31,13 +39,16 @@ and `NT_setParameterGrayedOut` for the Separation and Stroke controls.
 
 With Output B at None, 60
 renders matched `7513839` byte for byte across MIDI 43/50/54/60, mixes
-0/50/100/250/400% and Q 50/100/150%. The split taps the scaled resonator
+0/50/100/250/400 (raw) and Q 50/100/150%. The split taps the scaled resonator
 before the combined peak limiter. Dry, body and combined samples share
 one 48 kHz clock and interpolation phase. Stereo uses the same two stems
 for its centre and a weighted sum of the four mode responses for its side.
 Width scales the side within the remaining headroom on both channels.
 
-Cello Body (index 7) extends to 400%. Body Q (index 9) defaults to
+Cello Body (index 7) retains the original raw gain steps for preset
+compatibility. Raw 0–800 displays as 0–100% via `parameterString`.
+Raw 400 is 50% and keeps the old maximum gain. The limiter knee stays
+at 4 V through the new upper half. Body Q (index 9) defaults to
 50% for a broader response. At 100% tuning and Q the four bandpasses use the
 prototype's original coefficients verbatim. The resonator operates before host-rate
 interpolation and does not alter the locked 89-pole radiation or bridge
@@ -47,22 +58,24 @@ of moving the poles of a ringing filter.
 Host checks at 44.1/48/96 kHz cover the page layout, per-control response,
 block-size independence, fast automation, 40 seconds at tuning/Q corners,
 malformed values, decay and panic. They check the rounded coefficients for
-stability at all 5,151 tuning/Q combinations. They also verify the 4×
+stability at all 5,151 tuning/Q combinations. They also verify the 8×
 contribution at moderate levels and drive a resonant sine into the soft
 knee. Split tests cover live route changes, shared and invalid buses,
 independent Add/Replace modes, recombination, tails and panic. Playback
 checks cover width endpoints, intermediate balances, sum preservation,
 mode transitions and the Separation grey state. ASan/UBSan
 passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
-samples each in dry, 400%, automated 400%, body-only, automated stereo
-and gate-duration CV setups. The ARM instance requests 5,600 bytes of SRAM.
+samples each in dry, 50%, automated 50%, body-only, automated stereo
+and gate-duration CV setups. The ARM instance requests 5,616 bytes of SRAM.
 
 The timed CV replay uses a 350 ms stroke and changes pitch mid-bow.
-The ARM and desktop sine functions round differently on this phrase.
-Substituting the desktop `sinf` in the emulator produced an exact match.
-With the original libraries, peak error was 0.146 mV and relative error
-was −89.34 dB. Only this case has a numerical tolerance (peak below
-0.2 mV and relative error below −85 dB).
+The vibrato replay exercises a zero delay, 90 ms fade, CC16 and depth
+CV at maximum Cello Body. The ARM and desktop sine functions round
+differently on these phrases. Substituting the desktop `sinf` in the
+emulator produced an exact match. With the original libraries, peak
+and relative errors were 0.146 mV and −89.34 dB for timed CV, and
+0.104 mV and −92.57 dB for vibrato. Both cases require peak error below
+0.2 mV and relative error below −85 dB.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity
