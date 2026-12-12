@@ -1,0 +1,245 @@
+#include <distingnt/api.h>
+#include <new>
+#include "../experiments/cello/student/voice.hpp"
+
+namespace {
+using namespace beau;
+constexpr Model model = {
+#include "model.inc"
+};
+enum Param { Player, Stroke, Level, Channel, CV, Output, Mode, Count };
+constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
+                                        {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
+                                        {"Level", 0, 100, 80, kNT_unitPercent, 0, nullptr},
+                                        {"MIDI channel", 1, 16, 1, kNT_unitNone, 0, nullptr},
+                                        NT_PARAMETER_CV_INPUT("Player CV", 0, 0)
+                                            NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Output", 1, 13)};
+static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
+constexpr uint8_t performance[] = {Player, Stroke, Level};
+constexpr uint8_t route[] = {Channel, CV, Output, Mode};
+constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
+                                       {"Routing", sizeof(route), 0, {}, route}};
+constexpr _NT_parameterPages menu = {sizeof(pages) / sizeof(*pages), pages};
+
+// Unique held notes in press order. One current voice, never two during a change.
+struct Keys {
+    uint8_t order[128]{}, velocity[128]{};
+    int count = 0, wanted = -1;
+    bool pedal = false, change = false, lever = false;
+    void note(int key, int value) {
+        for (int i = 0; i < count; i++)
+            if (order[i] == key) {
+                for (int j = i + 1; j < count; j++)
+                    order[j - 1] = order[j];
+                --count;
+                break;
+            }
+        if (value) {
+            order[count++] = key;
+            velocity[key] = value;
+            wanted = key;
+            change = true;
+        } else if (wanted == key) {
+            if (count) {
+                wanted = order[count - 1];
+                change = true;
+            } else if (!pedal)
+                wanted = -1;
+        }
+    }
+};
+
+struct Performance {
+    Voice voice;
+    Keys keys;
+    Controls c{};
+    int current = -1;
+    float gain = 0, player = 1, expression = 1, bend = 0, vibrato = 1, point = 0, pressure = 0;
+    float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
+    float base = 0, velocity = 0, old = 0, next = 0, clock = 0;
+    bool turn = false;
+    int duration = 0;
+    void cc(int which, int value) {
+        float unit = value / 127.f;
+        switch (which) {
+        case 1:
+            vibrato = unit;
+            break;
+        case 2:
+            player = unit;
+            break;
+        case 11:
+            expression = unit;
+            break;
+        case 64:
+            keys.pedal = value >= 64;
+            if (!keys.pedal && !keys.count)
+                keys.wanted = -1;
+            break;
+        case 68:
+            if (value >= 64 && !keys.lever && current >= 0)
+                turn = true;
+            keys.lever = value >= 64;
+            break;
+        case 71:
+            point = (value - 64) / 64.f;
+            break;
+        case 74:
+            pressure = (value - 64) / 64.f;
+            break;
+        }
+    }
+    void begin(int ms, bool joined) {
+        if (!joined) {
+            current = keys.wanted;
+            int k = current;
+            if (k < 43)
+                k += 12 * ((54 - k) / 12);
+            if (k > 60)
+                k -= 12 * ((k - 49) / 12);
+            base = 440 * std::exp2((k - 69) / 12.f);
+            velocity = keys.velocity[current] / 127.f;
+            smoothedBend = bend;
+        }
+        if (voice.event > 10000)
+            voice.event = 0;
+        voice.start(joined);
+        turn = keys.change = false;
+        duration = 48 * ms;
+        c.seconds = duration / fs;
+        c.join = true;
+    }
+    float tick(int ms, float cv, float level) {
+        bool fading = keys.wanted < 0 || keys.change;
+        if (current >= 0 && fading) {
+            gain = bound(gain - (keys.wanted < 0 ? 1.f / 1920 : 1.f / 288), 0, 1);
+            if (!gain) {
+                current = -1;
+                new (&voice) Voice{};
+            }
+        }
+        if (current < 0) {
+            if (keys.wanted < 0)
+                return 0;
+            begin(ms, false);
+            smoothedPlayer = cv;
+        } else if (!fading && (turn || voice.frame >= duration))
+            begin(ms, true);
+        if (keys.wanted >= 0 && !keys.change)
+            gain = bound(gain + 1.f / 240, 0, 1);
+        smoothedPlayer += (cv - smoothedPlayer) * .004f;
+        smoothedLevel += (level * expression - smoothedLevel) * .004f;
+        smoothedBend += (bend - smoothedBend) * .006f;
+        if (!(voice.frame & 15)) {
+            c.hz = base * std::exp2(smoothedBend / 12);
+            c.level = .51f + .45f * velocity;
+            c.beta =
+                (base > 240 && base < 250 ? .115f : base >= 190 ? .109f : .106f) + .014f * point;
+            c.speed = .17f;
+            c.weight = (base < 140 ? .871f : base >= 190 ? .74f : .65f) * (1 + .26f * pressure);
+            c.player = smoothedPlayer;
+            c.vibrato = vibrato;
+        }
+        float y = voice.sample(model, c) * (gain * smoothedLevel * (.25f + .75f * velocity));
+        return bound(y * 5, -5, 5);
+    }
+};
+struct Instrument : _NT_algorithm {
+    Performance p;
+};
+void panic(_NT_algorithm *a) { new (&static_cast<Instrument *>(a)->p) Performance{}; }
+void realtime(_NT_algorithm *a, uint8_t b) {
+    if (b == 0xfc || b == 0xff)
+        panic(a);
+}
+void midi(_NT_algorithm *a, uint8_t status, uint8_t key, uint8_t value) {
+    if (status >= 0xf0) {
+        realtime(a, status);
+        return;
+    }
+    if ((status & 15) + 1 != a->v[Channel] || key >= 128 || value >= 128)
+        return;
+    auto &p = static_cast<Instrument *>(a)->p;
+    switch (status & 0xf0) {
+    case 0x80:
+        p.keys.note(key, 0);
+        break;
+    case 0x90:
+        p.keys.note(key, value);
+        break;
+    case 0xb0:
+        if (key == 120 || key == 123)
+            panic(a);
+        else
+            p.cc(key, value);
+        break;
+    case 0xe0:
+        p.bend = ((value * 128 + key) - 8192) / 4096.f;
+        break;
+    }
+}
+void step(_NT_algorithm *a, float *bus, int blocks) {
+    if (blocks <= 0 || uint32_t(blocks) > NT_globals.maxFramesPerStep / 4)
+        return;
+    const int n = blocks * 4, output = a->v[Output], cv = a->v[CV];
+    if (output < 1 || output > kNT_lastBus)
+        return;
+    auto &p = static_cast<Instrument *>(a)->p;
+    float *out = bus + (output - 1) * n;
+    const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
+    float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
+    float level = bound(a->v[Level] * .01f, 0, 1);
+    int ms = int(bound(a->v[Stroke], 350, 5000));
+    float ratio = fs / bound(NT_globals.sampleRate, 32000, 192000);
+    for (int i = 0; i < n; i++) {
+        float v = input && std::isfinite(input[i]) ? input[i] : 0;
+        float amount = bound(depth + .2f * v, 0, 1);
+        p.clock += ratio;
+        for (int j = 0; j < 2 && p.clock >= 1; j++) {
+            p.old = p.next;
+            p.next = p.tick(ms, amount, level);
+            p.clock -= 1;
+        }
+        float y = mix(p.old, p.next, p.clock);
+        out[i] = (a->v[Mode] ? 0 : out[i]) + y;
+    }
+}
+constexpr _NT_factory makeFactory() {
+    _NT_factory f{};
+    f.guid = NT_MULTICHAR('T', 'h', 'B', 'o');
+    f.name = "BEAU";
+    f.description = "Monophonic bowed cello";
+    f.tags = kNT_tagInstrument;
+    f.calculateRequirements = [](_NT_algorithmRequirements &req, const int32_t *) {
+        req = {Count, sizeof(Instrument), 0, 0, 0};
+    };
+    f.construct = [](const _NT_algorithmMemoryPtrs &mem, const _NT_algorithmRequirements &,
+                     const int32_t *) -> _NT_algorithm * {
+        auto *a = new (mem.sram) Instrument{};
+        a->parameters = parameters;
+        a->parameterPages = &menu;
+        return a;
+    };
+    f.parameterChanged = [](_NT_algorithm *a, int index) {
+        if (index == Channel)
+            panic(a);
+    };
+    f.step = step;
+    f.midiRealtime = realtime;
+    f.midiMessage = midi;
+    return f;
+}
+constexpr auto factory = makeFactory();
+} // namespace
+
+uintptr_t pluginEntry(_NT_selector selector, uint32_t data) {
+    switch (selector) {
+    case kNT_selector_version:
+        return kNT_apiVersionCurrent;
+    case kNT_selector_numFactories:
+        return 1;
+    case kNT_selector_factoryInfo:
+        return data ? 0 : reinterpret_cast<uintptr_t>(&factory);
+    }
+    return 0;
+}

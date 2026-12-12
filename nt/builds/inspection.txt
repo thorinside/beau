@@ -1,0 +1,84 @@
+mkdir -p .build
+python3 -B ../experiments/cello/student/export.py
+arm-none-eabi-g++ -std=c++20 -ffp-contract=off -fPIC -fno-rtti -fno-exceptions -fno-math-errno -Wall -Wextra -Werror -Iinclude -I.build -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -Os -fno-tree-loop-distribute-patterns -fno-unwind-tables -fno-asynchronous-unwind-tables -fstack-usage -c beau.cpp -o .build/BEAU.o
+arm-none-eabi-readelf -h .build/BEAU.o
+ELF Header:
+  Magic:   7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF32
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              REL (Relocatable file)
+  Machine:                           ARM
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          0 (bytes into file)
+  Start of section headers:          14180 (bytes into file)
+  Flags:                             0x5000000, Version5 EABI
+  Size of this header:               52 (bytes)
+  Size of program headers:           0 (bytes)
+  Number of program headers:         0
+  Size of section headers:           40 (bytes)
+  Number of section headers:         29
+  Section header string table index: 28
+arm-none-eabi-size -A .build/BEAU.o
+.build/BEAU.o  :
+section                                                    size   addr
+.group                                                        8      0
+.group                                                        8      0
+.group                                                       12      0
+.group                                                       12      0
+.group                                                       12      0
+.group                                                        8      0
+.text                                                      2544      0
+.data                                                         0      0
+.bss                                                          0      0
+.text._ZN4beau6smoothEf                                      60      0
+.text._ZNK4beau6ConvexclEf                                   56      0
+.text._ZN4beau5Voice6updateERKNS_5ModelERKNS_8ControlsE    2580      0
+.text._ZN4beau5Voice6sampleERKNS_5ModelERKNS_8ControlsE     716      0
+.text._ZN4beau5VoiceC2Ev                                    212      0
+.rodata.str1.1                                              102      0
+.rodata._ZN4beau5polesE                                    3560      0
+.rodata                                                     555      0
+.data.rel.ro.local                                          236      0
+.comment                                                     71      0
+.ARM.attributes                                              50      0
+Total                                                     10802
+
+
+arm-none-eabi-nm -S --size-sort -C .build/BEAU.o
+00000228 00000003 r (anonymous namespace)::performance
+00000224 00000004 r (anonymous namespace)::route
+00000070 00000008 d (anonymous namespace)::menu
+000009c4 00000008 t (anonymous namespace)::makeFactory()::{lambda(_NT_algorithm*, int)#1}::_FUN(_NT_algorithm*, int)
+00000844 0000000c t (anonymous namespace)::realtime(_NT_algorithm*, unsigned char)
+00000000 0000000c n beau::Voice::Voice()
+00000830 00000014 t (anonymous namespace)::panic(_NT_algorithm*)
+000000d4 00000018 d (anonymous namespace)::pages
+00000078 00000018 t (anonymous namespace)::makeFactory()::{lambda(_NT_algorithmRequirements&, long const*)#1}::_FUN(_NT_algorithmRequirements&, long const*)
+000009cc 00000024 T pluginEntry
+00000806 0000002a t (anonymous namespace)::makeFactory()::{lambda(_NT_algorithmMemoryPtrs const&, _NT_algorithmRequirements const&, long const*)#1}::_FUN(_NT_algorithmMemoryPtrs const&, _NT_algorithmRequirements const&, long const*)
+00000000 00000038 W beau::Convex::operator()(float) const
+00000000 0000003c W beau::smooth(float)
+00000078 0000005c d (anonymous namespace)::factory
+00000000 00000070 d (anonymous namespace)::parameters
+00000000 00000078 t (anonymous namespace)::Keys::note(int, int)
+0000074c 000000ba t (anonymous namespace)::Performance::Performance() [clone .isra.0]
+00000000 000000d4 W beau::Voice::Voice()
+00000000 000000d4 W beau::Voice::Voice()
+00000850 00000174 t (anonymous namespace)::midi(_NT_algorithm*, unsigned char, unsigned char, unsigned char)
+00000014 00000210 r (anonymous namespace)::model
+00000000 000002cc W beau::Voice::sample(beau::Model const&, beau::Controls const&)
+00000090 000006bc t (anonymous namespace)::step(_NT_algorithm*, float*, int)
+00000000 00000a14 W beau::Voice::update(beau::Model const&, beau::Controls const&)
+00000000 00000de8 V beau::poles
+arm-none-eabi-nm -u .build/BEAU.o
+         U NT_globals
+         U _GLOBAL_OFFSET_TABLE_
+         U exp2f
+         U expf
+         U log2f
+         U memset
+         U sinf
