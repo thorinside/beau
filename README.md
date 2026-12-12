@@ -14,3 +14,8 @@
 - [Optional bow pressure feedback, off then on](listening/cello-feedback/README.md)
 - [Physical model, equations and trial results](experiments/cello/README.md)
 - [Original three-contact comparison](listening/three-blind-mice/README.md)
+
+## License
+
+BEAU is licensed under the [MIT License](LICENSE).
+The [disting NT API header](nt/include/distingnt/api.h) retains its own MIT notice from Expert Sleepers Ltd.
