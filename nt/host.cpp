@@ -19,7 +19,7 @@ struct Host {
     const _NT_factory *f;
     _NT_algorithm *a;
     alignas(16) uint8_t memory[8192];
-    int16_t v[14]{};
+    int16_t v[16]{};
     Host() {
         assert(pluginEntry(kNT_selector_version, 0) == 13);
         assert(pluginEntry(kNT_selector_numFactories, 0) == 1);
@@ -34,10 +34,15 @@ struct Host {
         a->v = v;
         for (uint32_t i = 0; i < req.numParameters; i++)
             v[i] = a->parameters[i].def;
-        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100};
+        constexpr int16_t defaults[] = {100, 4000, 80, 1, 0, 13, 0, 0, 100, 50, 100, 100, 100, 100, 0, 0};
         assert(std::equal(std::begin(v), std::end(v), std::begin(defaults), std::end(defaults)));
         assert(a->parameters[7].max == 400);
         assert(a->parameterPages->numPages == 3);
+        const auto &routing = a->parameterPages->pages[1];
+        constexpr uint8_t routes[] = {3, 4, 5, 6, 14, 15};
+        assert(std::equal(routing.params, routing.params + routing.numParams, std::begin(routes), std::end(routes)));
+        assert(a->parameters[14].unit == kNT_unitAudioOutput && a->parameters[14].min == 0 &&
+               a->parameters[14].max == kNT_lastBus && a->parameters[15].unit == kNT_unitOutputMode);
         const auto &page = a->parameterPages->pages[2];
         constexpr uint8_t indices[] = {7, 8, 9, 10, 11, 12, 13};
         assert(std::strcmp(page.name, "Resonator") == 0);
@@ -204,6 +209,57 @@ void check() {
     puts("API, bus, note priority, turn boundary, bend, pedal, panic, CC and CV tests passed");
 }
 
+void checkBodyOutput() {
+    Host split, dry, combined;
+    for (Host *h : {&split, &dry, &combined}) {
+        h->set(2, 30);
+        h->set(5, 19);
+        h->set(7, h == &dry ? 0 : 400);
+        h->on(43);
+    }
+    // Switch routes mid-note. The interpolator must never leak the previous mix.
+    constexpr int frames = 64;
+    float buses[64 * frames];
+    bool heardBody = false, heardTail = false;
+    for (int block = 0; block < 300; ++block) {
+        if (block == 180)
+            for (Host *h : {&split, &dry, &combined})
+                h->on(43, 0);
+        constexpr int destinations[] = {0, 19, -1, 65, 20, 64, 1};
+        const int dest = destinations[block % std::size(destinations)];
+        const bool separate = dest == 20 || dest == 64 || dest == 1;
+        split.set(14, dest);
+        split.set(6, block & 1);
+        split.set(15, (block >> 1) & 1);
+        std::fill_n(buses, std::size(buses), .25f);
+        split.f->step(split.a, buses, frames / 4);
+        const auto voice = dry.render(frames);
+        const auto mix = combined.render(frames);
+        for (int i = 0; i < frames; ++i) {
+            float main = separate ? voice[i] : mix[i];
+            assert(buses[18 * frames + i] == main + (split.v[6] ? 0.f : .25f));
+            if (separate) {
+                float body = buses[(dest - 1) * frames + i] - (split.v[15] ? 0.f : .25f);
+                assert(std::abs(voice[i] + body - mix[i]) < 1e-5f);
+                heardBody |= std::abs(body) > .01f;
+                heardTail |= block > 250 && voice[i] == 0 && std::abs(body) > 1e-6f;
+            }
+        }
+        for (int bus = 1; bus <= 64; ++bus)
+            if (bus != 19 && bus != dest)
+                for (int i = 0; i < frames; ++i)
+                    assert(buses[(bus - 1) * frames + i] == .25f);
+    }
+    assert(heardBody && heardTail);
+    split.set(14, 20);
+    split.set(15, 1);
+    split.set(6, 1);
+    split.f->midiRealtime(split.a, 0xfc);
+    split.f->step(split.a, buses, frames / 4);
+    for (int i = 18 * frames; i < 20 * frames; ++i)
+        assert(buses[i] == 0);
+}
+
 void checkBody() {
     // At moderate levels only the resonator contribution scales with the mix.
     auto g2 = [](int mix) {
@@ -224,9 +280,9 @@ void checkBody() {
     float maxLevel = 0;
     for (int i = 0; i < 24000; ++i) {
         float sample = 4.f * std::sin(2.f * 3.14159265f * 99 * i / 48000);
-        float y = loud.step(sample, 4, {100, 50, {150, 150, 150, 150}});
-        assert(std::abs(y) < 5.f);
-        maxLevel = std::max(maxLevel, std::abs(y));
+        auto y = loud.step(sample, 4, {100, 50, {150, 150, 150, 150}});
+        assert(std::abs(y.mixed) < 5.f && std::abs(y.body) < 5.f);
+        maxLevel = std::max(maxLevel, std::abs(y.mixed));
     }
     assert(maxLevel > 4.5f);
 
@@ -234,13 +290,13 @@ void checkBody() {
     beau::CelloBody response;
     const beau::CelloBody::Settings original{};
     for (int i = 0; i < 256; i++) {
-        const float silent = response.step(0, 1, original);
+        const float silent = response.step(0, 1, original).mixed;
         assert(silent == 0);
     }
     double re = 0, im = 0, dc = 0;
     for (int i = 0; i < 96000; ++i) {
         const float impulse = i == 0 ? 1.f : 0.f;
-        const float wet = response.step(impulse, 1, original) - impulse;
+        const float wet = response.step(impulse, 1, original).body;
         const double phase = 2 * 3.141592653589793 * 181 * i / 48000;
         re += wet * std::cos(phase);
         im -= wet * std::sin(phase);
@@ -248,7 +304,7 @@ void checkBody() {
     }
     assert(std::hypot(re, im) > .30 && std::hypot(re, im) < .45);
     assert(std::abs(dc) < .001);
-    const float settled = response.step(0, 1, original);
+    const float settled = response.step(0, 1, original).mixed;
     assert(settled == 0);
 
     // Check the rounded coefficients for every selectable tuning/Q pair.
@@ -273,7 +329,7 @@ void checkBody() {
         Audio tail;
         for (int i = 0; i < 12000; ++i) {
             const float x = i == 0 ? 1.f : 0.f;
-            tail.push_back(b.step(x, 1, s) - x);
+            tail.push_back(b.step(x, 1, s).body);
         }
         return tail;
     };
@@ -304,8 +360,8 @@ void checkBody() {
     auto low = original, high = original;
     low.tuning = 75;
     high.tuning = 125;
-    const float firstEdit = ringing.step(0, 1, high);
-    const float firstUnchanged = unchanged.step(0, 1, original);
+    const float firstEdit = ringing.step(0, 1, high).mixed;
+    const float firstUnchanged = unchanged.step(0, 1, original).mixed;
     assert(firstEdit == firstUnchanged);
     for (int i = 1; i < beau::CelloBody::fadeTicks; ++i)
         ringing.step(0, 1, low);
@@ -423,6 +479,7 @@ void demo() {
 
 int main() {
     check();
+    checkBodyOutput();
     checkBody();
     if (RATE == 48000)
         demo();

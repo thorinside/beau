@@ -42,7 +42,7 @@ def run(blocks,profile,count=False):
 
 
 previous=[]
-for profile, name in enumerate(['dry', 'wet', 'sweep']):
+for profile, name in enumerate(['dry', 'wet', 'sweep', 'body']):
     actual=run(620,profile)
     args=[] if name == 'dry' else [name]
     expected=array('f',subprocess.check_output([build/'native', *args]))
@@ -53,6 +53,9 @@ for profile, name in enumerate(['dry', 'wet', 'sweep']):
     assert actual.tobytes() == expected.tobytes()
     assert all(math.isfinite(x) and abs(x)<=5 for x in actual)
     assert not any(actual[600*64:])
+    if name == 'body':
+        dry, wet = previous[:2]
+        assert max(abs(a + b - c) for a, b, c in zip(dry, actual, wet)) < 1e-5
     assert all(actual != variant for variant in previous)
     previous.append(actual)
     print('Matched', len(actual), 'samples exactly; peak V', max(map(abs,actual)))

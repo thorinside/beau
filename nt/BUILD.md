@@ -15,9 +15,15 @@ The ARM object is `.build/bow.o`. `make evidence` copies it and the
 native library to `.build/evidence`; it does not replace the archived
 checkpoint binaries or audition.
 
-Cello Body (index 7) now extends to 400%. Body Q (index 9) defaults to
-50% for a broader response. All 14 parameter indices and the BEAU GUID
-are preserved. At 100% tuning and Q the four bandpasses use the
+Body Output and its mode append plug-in indices 14 and 15. The first
+14 indices and BEAU GUID are preserved. With Body Output at None, 60
+renders matched `7513839` byte for byte across MIDI 43/50/54/60, mixes
+0/50/100/250/400% and Q 50/100/150%. The split taps the scaled resonator
+before the combined peak limiter. Dry, body and combined samples share
+one 48 kHz clock and interpolation phase.
+
+Cello Body (index 7) extends to 400%. Body Q (index 9) defaults to
+50% for a broader response. At 100% tuning and Q the four bandpasses use the
 prototype's original coefficients verbatim. The resonator operates before host-rate
 interpolation and does not alter the locked 89-pole radiation or bridge
 feedback. Tuning and Q edits crossfade two fixed-coefficient banks instead
@@ -28,8 +34,11 @@ block-size independence, fast automation, 40 seconds at tuning/Q corners,
 malformed values, decay and panic. They check the rounded coefficients for
 stability at all 5,151 tuning/Q combinations. They also verify the 4×
 contribution at moderate levels and drive a resonant sine into the soft
-knee. ASan/UBSan passed. Cortex-M7 replay matched the desktop bit for bit
-for 39,680 samples each in dry, 400% and automated 400% setups.
+knee. Split tests cover live route changes, shared and invalid buses,
+independent Add/Replace modes, recombination, tails and panic. ASan/UBSan
+passed. Cortex-M7 replay matched the desktop bit for bit for 39,680
+samples each in dry, 400%, automated 400% and body-only setups.
+The ARM instance requests 5,576 bytes of SRAM.
 
 Against `3464204`, 60 renders matched byte for byte at 48 kHz, 48 frames
 per block, two seconds per note. MIDI notes 43, 50, 54 and 60 at velocity

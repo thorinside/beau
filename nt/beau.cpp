@@ -44,7 +44,7 @@ constexpr Model model = {
 };
 enum Param {
     Player, Stroke, Level, Channel, CV, Output, Mode, BodyMix,
-    BodyTune, BodyQ, Body99, Body157, Body181, Body211, Count
+    BodyTune, BodyQ, Body99, Body157, Body181, Body211, BodyOutput, BodyMode, Count
 };
 constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent, 0, nullptr},
                                         {"Stroke", 350, 5000, 4000, kNT_unitMs, 0, nullptr},
@@ -58,10 +58,12 @@ constexpr _NT_parameter parameters[] = {{"Player", 0, 100, 100, kNT_unitPercent,
                                         {"99 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"157 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
                                         {"181 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
-                                        {"211 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr}};
+                                        {"211 Hz Mode", 0, 150, 100, kNT_unitPercent, 0, nullptr},
+                                        NT_PARAMETER_AUDIO_OUTPUT_WITH_MODE("Body Output", 0, 0)
+};
 static_assert(sizeof(parameters) / sizeof(*parameters) == Count && kNT_apiVersionCurrent == 13);
 constexpr uint8_t performance[] = {Player, Stroke, Level};
-constexpr uint8_t route[] = {Channel, CV, Output, Mode};
+constexpr uint8_t route[] = {Channel, CV, Output, Mode, BodyOutput, BodyMode};
 constexpr uint8_t resonator[] = {BodyMix, BodyTune, BodyQ, Body99, Body157, Body181, Body211};
 constexpr _NT_parameterPage pages[] = {{"Bow", sizeof(performance), 0, {}, performance},
                                        {"Routing", sizeof(route), 0, {}, route},
@@ -104,7 +106,8 @@ struct Performance {
     int current = -1;
     float gain = 0, player = 1, expression = 1, bend = 0, vibrato = 1, point = 0, pressure = 0;
     float smoothedPlayer = 1, smoothedLevel = 0, smoothedBend = 0;
-    float base = 0, velocity = 0, old = 0, next = 0, clock = 0;
+    float base = 0, velocity = 0, clock = 0;
+    CelloBody::Sample old{}, next{};
     bool turn = false;
     int duration = 0;
     void cc(int which, int value) {
@@ -234,6 +237,10 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
         return;
     auto &p = static_cast<Instrument *>(a)->p;
     float *out = bus + (output - 1) * n;
+    const int bodyBus = a->v[BodyOutput];
+    // A shared destination gets the original mix once, under the main output mode.
+    const bool split = bodyBus > 0 && bodyBus <= kNT_lastBus && bodyBus != output;
+    float *bodyOut = split ? bus + (bodyBus - 1) * n : nullptr;
     const float *input = cv > 0 && cv <= kNT_lastBus ? bus + (cv - 1) * n : nullptr;
     float depth = bound(a->v[Player] * .01f, 0, 1) * p.player;
     float level = bound(a->v[Level] * .01f, 0, 1);
@@ -256,8 +263,11 @@ void step(_NT_algorithm *a, float *bus, int blocks) {
             p.next = p.bodyColor.step(p.tick(ms, amount, level), bodyMix, body);
             p.clock -= 1;
         }
-        float y = mix(p.old, p.next, p.clock);
+        const float y = split ? mix(p.old.dry, p.next.dry, p.clock)
+                              : mix(p.old.mixed, p.next.mixed, p.clock);
         out[i] = (a->v[Mode] ? 0 : out[i]) + y;
+        if (split)
+            bodyOut[i] = (a->v[BodyMode] ? 0 : bodyOut[i]) + mix(p.old.body, p.next.body, p.clock);
     }
 }
 constexpr _NT_factory makeFactory() {

@@ -78,14 +78,18 @@ struct CelloBody {
         return value;
     }
 
-    float step(float dry, float target, const Settings &settings) {
+    struct Sample {
+        float dry, body, mixed;
+    };
+
+    Sample step(float dry, float target, const Settings &settings) {
         const bool bypassed = amount == 0;
         if (bypassed && target == 0)
-            return dry;
+            return {dry, 0, dry};
         amount = ramp(amount, target, 1.f / 256);
         if (amount == 0) {
             *this = {};
-            return dry;
+            return {dry, 0, dry};
         }
 
         Bank &current = banks[active];
@@ -109,7 +113,12 @@ struct CelloBody {
             if (--fade == 0)
                 active ^= 1;
         }
-        const float y = dry + amount * wet;
+        // Tap the resonator before the combined output's nonlinear peak protection.
+        const float body = amount * wet;
+        return {dry, limit(body), limit(dry + body)};
+    }
+
+    float limit(float y) const {
         if (amount <= 1.f)
             return y < -5.f ? -5.f : y > 5.f ? 5.f : y;
 

@@ -13,7 +13,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     f->calculateRequirements(req, nullptr);
     alignas(8) static uint8_t memory[8192];
     static float buses[64 * 64];
-    int16_t v[14];
+    int16_t v[16];
     if (!req.sram || req.sram > sizeof memory || req.numParameters != sizeof(v) / sizeof(*v))
         return 0;
     auto a = f->construct({memory, nullptr, nullptr, nullptr}, req, nullptr);
@@ -23,6 +23,11 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
     v[1] = 350;
     v[4] = v[6] = 1;
     v[7] = profile ? 400 : 0;
+    if (profile == 3) {
+        v[14] = 20;
+        v[15] = 1;
+    }
+    const int outputBus = (profile == 3 ? v[14] : v[5]) - 1;
     f->midiMessage(a, 0x90, 50, 105);
     for (unsigned b = 0; b < blocks; b++) {
         if (profile == 2 && b % 31 == 8) {
@@ -46,7 +51,7 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
             buses[j] = b < 75 ? -2.5f : 0;
         f->step(a, buses, 16);
         for (int j = 0; j < 64; j++)
-            output[64 * b + j] = buses[12 * 64 + j];
+            output[64 * b + j] = buses[outputBus * 64 + j];
     }
     return req.sram;
 }
@@ -54,7 +59,15 @@ extern "C" uint32_t play(float *output, unsigned blocks, unsigned profile) {
 #include <cstdio>
 int main(int argc, char **argv) {
     static float buffer[620 * 64];
-    if (!play(buffer, 620, argc < 2 ? 0 : argv[1][0] == 's' ? 2 : 1))
+    unsigned profile = 0;
+    if (argc > 1) {
+        switch (argv[1][0]) {
+        case 'b': profile = 3; break;
+        case 's': profile = 2; break;
+        default: profile = 1; break;
+        }
+    }
+    if (!play(buffer, 620, profile))
         return 1;
     std::fwrite(buffer, sizeof(buffer), 1, stdout);
 }

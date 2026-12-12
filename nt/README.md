@@ -20,6 +20,22 @@ clear notes, pedals and expression immediately.
 | Level | 80% | Scales this voice's contribution. |
 | MIDI channel | 1 | 1–16 |
 | Output | 13 | 1–64, Add or Replace. The ±5 V ceiling applies only to BEAU. |
+| Body Output | None | Optional bus 1–64 for the resonator alone, with its own Add or Replace mode. |
+
+## Separate outputs
+
+On **Routing**, set **Output** to Output 7 (bus 19) and **Body Output**
+to Output 8 (bus 20) for dry voice on 7 and resonator alone on 8.
+Turn up **Cello Body** to hear the second output. At 0% it falls silent.
+Level and MIDI expression affect both paths. The resonator can keep
+ringing after the dry voice stops.
+
+Choose **None** for Body Output to return to the combined sound.
+Selecting the same bus for both also sends the mix once, using the main
+output mode. With separate buses, Add preserves existing audio and
+Replace overwrites it, even when the selected signal is silent. Each
+signal has its own peak protection, so loud peaks can differ when you
+sum the two externally.
 
 CC1 sets vibrato depth (0–full, initially full). CC11 sets expression
 (silent to full, initially full). CC71 moves the contact toward the
@@ -37,7 +53,7 @@ It can ring briefly after release; MIDI Stop clears the tail immediately.
 
 | Control | Range | Default | What it does |
 | --- | --- | --- | --- |
-| Cello Body | 0–400% | 0% | Adds the resonator to the dry voice. 0% bypasses it. 100% is the original maximum and 400% adds four times that contribution. |
+| Cello Body | 0–400% | 0% | Sets the resonator level in the mix or on Body Output. 0% bypasses it. 100% is the original maximum and 400% adds four times that contribution. |
 | Body Tuning | 75–125% | 100% | Shifts all four body frequencies together without retuning the string. |
 | Body Q | 50–150% | 50% | Lower for broader, shorter ringing. Raise for narrower, longer ringing. Saved Q values still apply. |
 | 99 / 157 / 181 / 211 Hz Mode | 0–150% each | 100% each | Set each mode's contribution; 0% mutes it. The labels are the frequencies at 100% Body Tuning. |
